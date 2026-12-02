@@ -1,8 +1,13 @@
 'use strict';
 
-// .env betöltése, ha van (Node >= 20.12 beépített funkció)
+const path = require('node:path');
+
+// Minden fájl a projekt mappáján belül marad, akárhonnan indítják az appot.
+const ROOT = path.resolve(__dirname, '..');
+
+// .env betöltése a projekt mappájából, ha van (Node >= 20.12 beépített funkció)
 try {
-  process.loadEnvFile();
+  process.loadEnvFile(path.join(ROOT, '.env'));
 } catch {
   /* nincs .env fájl – környezeti változókból dolgozunk */
 }
@@ -15,7 +20,7 @@ const config = {
   adminPassword: process.env.ADMIN_PASSWORD || '',
   sessionSecret: process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || '',
   storage: process.env.STORAGE || 'local',
-  dataDir: process.env.DATA_DIR || './data',
+  dataDir: path.resolve(ROOT, process.env.DATA_DIR || 'data'),
   maxUploadBytes: 15 * 1024 * 1024,
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || '',

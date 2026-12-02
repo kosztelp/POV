@@ -111,6 +111,26 @@ A tesztek a helyi tárhellyel a teljes folyamatot lefedik: esemény létrehozás
 dupla feltöltés kiszűrése, láthatóság és lezárás. A Google Drive adaptert egy
 memóriában futó, hamis Drive-val tesztelik. Ez nem helyettesíti a valódi Google-fiókkal végzett próbát.
 
+## Teljes eltávolítás
+
+Az app minden fájlját (beállítások: `.env`, helyi képek: `data/`, függőségek: `node_modules/`)
+a projekt mappáján belül tárolja. **A `pov` mappa törlésével ezek mind eltűnnek.**
+
+A mappán kívül csak ezek maradnak, ha a telepítés során létrejöttek (Windows):
+
+| Mi | Hol | Törlés |
+|---|---|---|
+| Node.js | telepített program | `winget uninstall OpenJS.NodeJS.LTS` |
+| Git (ha telepítetted) | telepített program | `winget uninstall Git.Git` |
+| npm letöltési cache | `%LocalAppData%\npm-cache` | `npm cache clean --force` (a Node.js eltávolítása előtt), vagy a mappa törlése |
+| Git bejelentkezési adat (ha kért a `git clone`) | Windows Hitelesítőadat-kezelő | Vezérlőpult → Hitelesítőadat-kezelő → Windows-hitelesítő adatok → `git:https://github.com` |
+| A böngészőben tárolt eszközazonosító és feltöltési sor | a böngésző webhelyadatai (`localhost:3000`) | a böngészőben a webhely adatainak törlése |
+
+Online (nem a gépeden) ezek maradnak:
+- Google Cloud projekt: console.cloud.google.com → projekt → **Shut down**
+- Az app hozzáférése a Google-fiókodhoz: myaccount.google.com → Biztonság → harmadik féltől származó alkalmazások → Eseménykamera → hozzáférés megszüntetése
+- A képek a Drive-on: az **Eseménykamera** mappa
+
 ## Tervek
 
 - OneDrive tárhely: az adapter-felület (`src/storage/index.js`) erre elő van készítve.
