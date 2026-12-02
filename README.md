@@ -94,6 +94,28 @@ ezért a lépések elnevezése eltérhet attól, amit látsz.
 6. A `.env`-ben állítsd be: `STORAGE=gdrive`. Indítsd újra az appot.
    Az első esemény létrehozásakor a Drive-odon megjelenik az **Eseménykamera** mappa.
 
+## Állandó cím a géped nélkül: Vercel (ingyenes Hobby csomag)
+
+Az app a Vercelen „szerver nélküli” függvényként is fut (`api/index.js`, `vercel.json`).
+Így állandó címet kapsz (pl. `https://esemenykamera.vercel.app`), és a gépednek nem kell mennie.
+Ezt a beállítást még nem próbáltuk ki élesben; az első telepítésnél derülhetnek ki apróságok.
+
+1. Regisztrálj a <https://vercel.com> oldalon a GitHub-fiókoddal (Hobby csomag).
+2. **Add New → Project**, válaszd ki a `kosztelp/pov` repót. Ha nem látszik, a GitHub-engedélyeknél
+   add hozzá a Vercelnek a repóhoz való hozzáférést.
+3. Framework preset: **Other**. Build beállításokhoz nem kell nyúlni.
+4. **Environment Variables** – ugyanazok, mint a `.env`-ben:
+   `ADMIN_PASSWORD`, `SESSION_SECRET`, `STORAGE=gdrive`, `GOOGLE_CLIENT_ID`,
+   `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `CONTACT_EMAIL` (és ha akarod, `APP_NAME`).
+   A `PUBLIC_URL` maradhat üres.
+5. **Deploy.** A Vercel minden GitHub-feltöltés után automatikusan újratelepít.
+6. Ha a kód nem a repó alapértelmezett ágán (`main`) van, a projekt beállításaiban
+   (Settings → Git → Production Branch) állítsd be a megfelelő ágat.
+
+Korlátok (a Vercel dokumentációja szerint): egy kérés legfeljebb 4,5 MB lehet. Az app a képeket
+feltöltés előtt kicsinyíti (kb. 0,5–1,5 MB), így ez elég. Helyi lemez nincs, ezért csak
+`STORAGE=gdrive` működik.
+
 ## Élesítés (hogy a vendégek elérjék)
 
 Bármilyen tárhely jó, amely Node.js-t futtat és HTTPS-t ad (pl. Render, Railway, Fly.io,

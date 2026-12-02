@@ -67,6 +67,10 @@ function create(dataDir) {
       return next;
     },
 
+    async deleteEvent(id) {
+      await fsp.rm(eventDir(id), { recursive: true, force: true });
+    },
+
     async countPhotosByDevice(eventId, deviceId) {
       const list = await readJson(indexFile(eventId), []);
       return list.filter((p) => p.deviceId === deviceId).length;

@@ -130,6 +130,11 @@ test('Google Drive adapter – hamis Drive-val', async () => {
 
     // Másik esemény azonosítójával nem lehet elkérni a képet
     assert.equal(await s.getPhoto('evt99999', id), null);
+
+    // Törlés: a mappa a kukába kerül, utána az esemény nem található
+    await s.deleteEvent('evt99999');
+    assert.equal(await s.getEvent('evt99999'), null);
+    assert.equal((await s.listEvents()).length, 1);
   } finally {
     global.fetch = realFetch;
   }

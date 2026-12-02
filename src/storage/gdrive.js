@@ -218,6 +218,16 @@ function create(google) {
       return folderToEvent(f);
     },
 
+    async deleteEvent(id) {
+      // Nem végleges törlés: a mappa a Drive kukájába kerül (onnan visszaállítható)
+      await call(`${API}/files/${encodeURIComponent(await folderId(id))}`, {
+        method: 'PATCH',
+        query: { fields: 'id' },
+        json: { trashed: true },
+      });
+      folderCache.delete(id);
+    },
+
     async countPhotosByDevice(eventId, deviceId) {
       const fid = await folderId(eventId);
       const files = await listAll(

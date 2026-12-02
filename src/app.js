@@ -264,6 +264,13 @@ function createApp(storage) {
     res.json({ ...next, url: eventUrl(req, ev.id) });
   });
 
+  app.delete('/api/admin/events/:id', auth.requireAdmin, async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    await storage.deleteEvent(ev.id);
+    res.json({ ok: true, storage: storage.kind });
+  });
+
   app.get('/api/admin/events/:id/qr.:fmt', auth.requireAdmin, async (req, res) => {
     const ev = await loadEvent(req, res);
     if (!ev) return;

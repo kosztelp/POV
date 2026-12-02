@@ -136,6 +136,11 @@ test('teljes folyamat: esemény, 10 kép limit, láthatóság, lezárás', async
   assert.equal(qr.status, 200);
   assert.match(await qr.text(), /<svg/);
 
+  // Törlés
+  assert.equal((await admin(`/api/admin/events/${ev.id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await fetch(`${base}/api/events/${ev.id}`)).status, 404);
+  assert.equal((await fetch(`${base}/api/admin/events/${ev.id}`, { method: 'DELETE' })).status, 401);
+
   // Ismeretlen esemény
   assert.equal((await fetch(`${base}/api/events/nincsilyen`)).status, 404);
 });

@@ -7,6 +7,7 @@
  *   getEvent(id)                          -> Event | null
  *   createEvent(event)                    -> Event
  *   updateEvent(id, patch)                -> Event
+ *   deleteEvent(id)                       -> void  (Drive: a mappa a kukába kerül)
  *   countPhotosByDevice(eventId, device)  -> number
  *   hasPhoto(eventId, clientId)           -> boolean
  *   addPhoto(eventId, photo)              -> { id }
@@ -22,6 +23,9 @@ const config = require('../config');
 function createStorage(kind = config.storage) {
   switch (kind) {
     case 'local':
+      if (process.env.VERCEL) {
+        throw new Error('Vercelen nincs helyi lemez: állítsd be a STORAGE=gdrive környezeti változót.');
+      }
       return require('./local').create(config.dataDir);
     case 'gdrive':
       return require('./gdrive').create(config.google);

@@ -119,6 +119,24 @@
       }
     };
 
+    const remove = async () => {
+      const typed = prompt(
+        `Biztosan törlöd ezt az eseményt: „${ev.title}”?\n\n` +
+        'A QR-kódja ezután nem fog működni. A megerősítéshez írd be: TÖRLÉS'
+      );
+      if (typed === null) return;
+      if (typed.trim().toUpperCase() !== 'TÖRLÉS') {
+        alert('Nem történt törlés (a megerősítő szó nem egyezett).');
+        return;
+      }
+      try {
+        await api(`/api/admin/events/${ev.id}`, { method: 'DELETE' });
+        loadEvents();
+      } catch (err) {
+        alert(`Nem sikerült törölni: ${err.message}`);
+      }
+    };
+
     return h('div', { class: 'card' },
       h('div', { class: 'event-head' },
         h('div', {},
@@ -145,6 +163,11 @@
         h('summary', {}, 'Beállítások módosítása'),
         form,
         h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { type: 'button', onclick: save }, 'Mentés'), saveMsg),
+        h('div', { class: 'row', style: 'margin-top:18px;padding-top:14px;border-top:1px solid var(--line)' },
+          h('button', { type: 'button', class: 'danger', onclick: remove }, 'Esemény törlése'),
+          h('span', { class: 'muted' }, ev.storageUrl
+            ? 'A Drive-mappa a képekkel együtt a Drive kukájába kerül (30 napig visszaállítható).'
+            : 'Az esemény és a képei véglegesen törlődnek a gépről.')),
       ),
     );
   }
