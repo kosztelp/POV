@@ -12,6 +12,7 @@ const storage = createStorage();
 const app = createApp(storage);
 
 app.listen(config.port, () => {
-  console.log(`${config.appName} fut: http://localhost:${config.port}  (tárhely: ${storage.kind})`);
-  console.log(`Szervezői felület: http://localhost:${config.port}/admin`);
+  const base = config.publicUrl || `http://localhost:${config.port}`;
+  console.log(`${config.appName} fut: ${base}  (tárhely: ${storage.kind})`);
+  console.log(`Szervezői felület: ${base}/admin`);
 });

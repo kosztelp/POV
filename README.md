@@ -49,6 +49,19 @@ Ebben a módban (`STORAGE=local`) a képek a `data/` mappába kerülnek.
 > telefonoddal akarod tesztelni a gépeden futó appot, kell egy HTTPS-alagút,
 > például a Cloudflare `cloudflared` eszköze (`cloudflared tunnel --url http://localhost:3000`).
 
+## Egy kattintásos indítás (Windows)
+
+Kattints duplán az **`Inditas.bat`** fájlra a `pov` mappában. Ez:
+1. ha kell, telepíti a függőségeket, és letölti a `cloudflared.exe`-t a projekt mappájába,
+2. elindít egy ideiglenes, nyilvános HTTPS-címet (Cloudflare quick tunnel),
+3. ezzel a címmel elindítja az appot (a QR-kódok erre a címre mutatnak),
+4. megnyitja a böngészőben a szervezői felületet.
+
+Leállítás: zárd be az ablakot, vagy nyomj Ctrl+C-t. **A cím minden indításnál más**,
+ezért a QR-kódokat minden indítás után újra kell nyomtatni/letölteni. Állandó címhez
+saját domain vagy felhős tárhely kell. Ilyenkor a `.env`-ben a `PUBLIC_URL` legyen üres,
+mert az indító felülírja.
+
 ## Google Drive beállítása (egyszer kell)
 
 A Google Cloud Console felülete és a menük nevei időnként változnak,

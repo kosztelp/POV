@@ -8,6 +8,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "google-auth": "node scripts/google-auth.js",
+    "start-all": "node scripts/start-all.js",
     "test": "node --test test/*.test.js"
   },
   "engines": {

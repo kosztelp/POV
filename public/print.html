@@ -5,46 +5,125 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nyomtatható kártya</title>
   <style>
-    body { font-family: Georgia, "Times New Roman", serif; margin: 0; background: #eee; color: #222; }
-    .sheet { width: 148mm; min-height: 200mm; margin: 10mm auto; background: #fff; padding: 16mm 14mm;
-             text-align: center; box-shadow: 0 2px 12px #0002; }
-    h1 { font-size: 26pt; margin: 0 0 4mm; font-weight: normal; }
-    .lead { font-size: 13pt; margin: 0 0 8mm; }
-    .qr { width: 95mm; height: 95mm; margin: 0 auto; }
-    .qr svg { width: 100%; height: 100%; }
-    ol { text-align: left; display: inline-block; font-size: 12pt; line-height: 1.7; margin: 8mm 0 0; }
-    .noprint { text-align: center; margin: 10px; font-family: system-ui, sans-serif; }
+    @page { size: A5 portrait; margin: 0; }
+    :root {
+      --ink: #2d2a26;
+      --soft: #7b7268;
+      --accent: #b08d57;
+      --paper: #fffdf8;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #e9e5de; color: var(--ink);
+           font-family: "Cormorant Garamond", Garamond, Georgia, "Times New Roman", serif; }
+
+    .toolbar { font-family: system-ui, sans-serif; display: flex; gap: 14px; justify-content: center;
+               align-items: center; flex-wrap: wrap; padding: 14px; font-size: 14px; color: #555; }
+    .toolbar button { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 9px 20px;
+                      background: #2d2a26; color: #fff; cursor: pointer; }
+    .toolbar label { display: flex; align-items: center; gap: 6px; }
+    .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0003;
+              cursor: pointer; padding: 0; }
+    .swatch.on { box-shadow: 0 0 0 2px #2d2a26; }
+    .hint { width: 100%; text-align: center; font-size: 12px; color: #888; }
+
+    .sheet { width: 148mm; height: 210mm; margin: 0 auto 30px; background: var(--paper); position: relative;
+             box-shadow: 0 6px 30px #0002; padding: 11mm; }
+    .frame { position: absolute; inset: 7mm; border: 0.5mm solid var(--accent); }
+    .frame::after { content: ""; position: absolute; inset: 1.6mm; border: 0.25mm solid var(--accent); opacity: .55; }
+    .content { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center;
+               text-align: center; padding: 9mm 8mm 7mm; }
+
+    .eyebrow { font-size: 9.5pt; letter-spacing: .35em; text-transform: uppercase; color: var(--accent);
+               font-family: Georgia, serif; }
+    .ornament { width: 46mm; height: 6mm; margin: 2.5mm 0 3mm; color: var(--accent); }
+    h1 { font-size: 27pt; line-height: 1.1; margin: 0; font-weight: 400; font-style: italic; }
+    .lead { font-size: 12.5pt; margin: 3.5mm 0 0; color: var(--soft); font-style: italic; }
+
+    .qr-wrap { position: relative; margin: 7mm 0 6mm; padding: 4mm; }
+    .qr-wrap .corner { position: absolute; width: 7mm; height: 7mm; border: 0.5mm solid var(--accent); }
+    .c1 { top: 0; left: 0; border-right: 0 !important; border-bottom: 0 !important; }
+    .c2 { top: 0; right: 0; border-left: 0 !important; border-bottom: 0 !important; }
+    .c3 { bottom: 0; left: 0; border-right: 0 !important; border-top: 0 !important; }
+    .c4 { bottom: 0; right: 0; border-left: 0 !important; border-top: 0 !important; }
+    .qr { width: 72mm; height: 72mm; background: #fff; }
+    .qr svg { width: 100%; height: 100%; display: block; }
+
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; width: 100%; margin-top: auto; }
+    .step { font-size: 9.5pt; line-height: 1.35; color: var(--ink); font-family: Georgia, serif; }
+    .step b { display: flex; align-items: center; justify-content: center; width: 8mm; height: 8mm; margin: 0 auto 2mm;
+              border-radius: 50%; border: 0.4mm solid var(--accent); color: var(--accent); font-weight: 400;
+              font-size: 11pt; font-style: italic; font-family: Georgia, serif; }
+    .foot { margin-top: 6mm; font-size: 10.5pt; font-style: italic; color: var(--soft); }
+
+    [contenteditable]:hover { outline: 1px dashed #b08d5780; outline-offset: 2px; }
+    [contenteditable]:focus { outline: 1px solid var(--accent); outline-offset: 2px; }
+
     @media print {
       body { background: #fff; }
-      .sheet { margin: 0 auto; box-shadow: none; }
-      .noprint { display: none; }
+      .toolbar { display: none; }
+      .sheet { margin: 0; box-shadow: none; }
+      [contenteditable]:hover, [contenteditable]:focus { outline: none; }
     }
   </style>
 </head>
 <body>
-  <div class="noprint"><button onclick="print()">Nyomtatás</button></div>
-  <div class="sheet">
-    <h1 id="title"></h1>
-    <p class="lead">Örökítsd meg a napot a te szemszögedből!</p>
-    <div class="qr" id="qr"></div>
-    <ol>
-      <li>Olvasd be a QR-kódot a telefonod kamerájával</li>
-      <li>Engedélyezd a kamerát</li>
-      <li id="shots"></li>
-    </ol>
+  <div class="toolbar">
+    <button onclick="print()">Nyomtatás (A5)</button>
+    <label>Szín:
+      <button class="swatch on" data-c="#b08d57" style="background:#b08d57" title="Arany"></button>
+      <button class="swatch" data-c="#8a9a7b" style="background:#8a9a7b" title="Zsálya"></button>
+      <button class="swatch" data-c="#c48b8b" style="background:#c48b8b" title="Púder"></button>
+      <button class="swatch" data-c="#5b6f8a" style="background:#5b6f8a" title="Kék"></button>
+      <button class="swatch" data-c="#2d2a26" style="background:#2d2a26" title="Fekete"></button>
+    </label>
+    <div class="hint">Tipp: a kártya szövegeire kattintva nyomtatás előtt átírhatod őket.
+      Nyomtatáskor a papírméret legyen A5 (vagy A4-en „Igazítás a laphoz”).</div>
   </div>
+
+  <div class="sheet">
+    <div class="frame"></div>
+    <div class="content">
+      <div class="eyebrow" contenteditable="true">Fotózz velünk</div>
+      <svg class="ornament" viewBox="0 0 200 24" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+        <path d="M2 12 H80" /><path d="M120 12 H198" />
+        <path d="M100 4 C92 4 88 12 100 12 C112 12 108 20 100 20 C92 20 88 12 100 12 C112 12 108 4 100 4 Z" />
+        <circle cx="86" cy="12" r="1.6" fill="currentColor" /><circle cx="114" cy="12" r="1.6" fill="currentColor" />
+      </svg>
+      <h1 id="title" contenteditable="true"></h1>
+      <p class="lead" contenteditable="true">Örökítsd meg a napot a te szemszögedből!</p>
+
+      <div class="qr-wrap">
+        <span class="corner c1"></span><span class="corner c2"></span>
+        <span class="corner c3"></span><span class="corner c4"></span>
+        <div class="qr" id="qr"></div>
+      </div>
+
+      <div class="steps">
+        <div class="step"><b>1</b><span contenteditable="true">Olvasd be a QR-kódot a telefonod kamerájával</span></div>
+        <div class="step"><b>2</b><span contenteditable="true">Engedélyezd a kamerát a böngészőben</span></div>
+        <div class="step"><b>3</b><span id="shots" contenteditable="true"></span></div>
+      </div>
+      <div class="foot" contenteditable="true">Nem kell semmit letölteni ♡</div>
+    </div>
+  </div>
+
   <script>
+    document.querySelectorAll('.swatch').forEach((b) => b.addEventListener('click', () => {
+      document.documentElement.style.setProperty('--accent', b.dataset.c);
+      document.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === b));
+    }));
     (async () => {
       const id = location.pathname.split('/').pop();
       const res = await fetch(`/api/admin/events/${id}`);
       if (!res.ok) {
-        document.querySelector('.sheet').textContent = res.status === 401
+        document.querySelector('.content').textContent = res.status === 401
           ? 'Ehhez be kell lépned a szervezői felületen.' : 'Nincs ilyen esemény.';
         return;
       }
       const ev = await res.json();
+      document.title = `${ev.title} – kártya`;
       document.getElementById('title').textContent = ev.title;
-      document.getElementById('shots').textContent = `Készíts legfeljebb ${ev.maxShots} fotót – válogasd meg, mit örökítesz meg!`;
+      document.getElementById('shots').textContent = `Készíts ${ev.maxShots} fotót – válogasd meg, mit örökítesz meg!`;
       document.getElementById('qr').innerHTML = await (await fetch(`/api/admin/events/${id}/qr.svg`)).text();
     })();
   </script>
