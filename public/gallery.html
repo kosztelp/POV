@@ -45,6 +45,13 @@
     back.href = `/e/${eventId}`;
     back.textContent = 'vissza a kamerához';
     $('info').append(back);
+    fetch('/api/admin/me').then((r) => r.json()).then((me) => {
+      if (!me.admin) return;
+      const adm = document.createElement('a');
+      adm.href = '/admin';
+      adm.textContent = 'szervezői felület';
+      $('info').append(' · ', adm);
+    }).catch(() => {});
 
     const src = (p) => `/api/events/${eventId}/photos/${encodeURIComponent(p.id)}`;
     let current = -1;

@@ -59,6 +59,23 @@
     }
   }
 
+  // A telefon csak nyilvános HTTPS címen tudja megnyitni a kamerát
+  function urlWarning(url) {
+    let u;
+    try { u = new URL(url); } catch { return null; }
+    const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname);
+    if (local) {
+      return h('p', { class: 'error' },
+        '⚠ Ez a cím csak ezen a gépen működik, a telefon nem tudja megnyitni, így a QR-kód sem. ' +
+        'Nyisd meg az admin oldalt a nyilvános (https://…) címen, vagy állítsd be a PUBLIC_URL-t a .env-ben.');
+    }
+    if (u.protocol !== 'https:') {
+      return h('p', { class: 'error' },
+        '⚠ A cím nem https://-sel kezdődik, ezért a telefon nem engedi a kamerát. Állítsd be a PUBLIC_URL-t a .env-ben a https:// címre.');
+    }
+    return null;
+  }
+
   function eventCard(ev) {
     const qr = h('div', { class: 'qr' });
     fetch(`/api/admin/events/${ev.id}/qr.svg`).then((r) => r.text()).then((svg) => {
@@ -110,10 +127,11 @@
             `${ev.maxShots} kép / vendég · `,
             ev.visibility === 'guests' ? 'a vendégek is látják' : 'csak te látod', ' · ', count),
           h('p', {}, h('code', { class: 'link' }, ev.url)),
+          urlWarning(ev.url),
           h('div', { class: 'row' },
             h('button', { type: 'button', class: 'secondary', onclick: () => navigator.clipboard.writeText(ev.url) }, 'Link másolása'),
-            h('a', { class: 'btn secondary', href: ev.url, target: '_blank' }, 'Kamera'),
-            h('a', { class: 'btn secondary', href: `/e/${ev.id}/galeria`, target: '_blank' }, 'Galéria'),
+            h('a', { class: 'btn secondary', href: `/e/${ev.id}` }, 'Kamera'),
+            h('a', { class: 'btn secondary', href: `/e/${ev.id}/galeria` }, 'Galéria'),
             ev.storageUrl ? h('a', { class: 'btn secondary', href: ev.storageUrl, target: '_blank', rel: 'noopener' }, 'Drive mappa') : null,
           ),
           h('div', { class: 'row', style: 'margin-top:10px' },

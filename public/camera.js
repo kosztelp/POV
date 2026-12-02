@@ -75,7 +75,22 @@
   }
 
   function galleryAction() {
-    return ev && ev.canViewGallery ? [{ label: 'Képek megnézése', href: `/e/${eventId}/galeria` }] : [];
+    const actions = [];
+    if (ev && ev.canViewGallery) actions.push({ label: 'Képek megnézése', href: `/e/${eventId}/galeria`, secondary: true });
+    if (ev && ev.isAdmin) actions.push({ label: 'Vissza a szervezői felületre', href: '/admin', secondary: true });
+    return actions;
+  }
+
+  // Kilépés a kamerából: leállítjuk, és megmutatjuk, mennyi kép maradt
+  function pause() {
+    stopCamera();
+    started = false;
+    message(
+      'Szünet',
+      `Még ${remaining()} képet készíthetsz. Bármikor folytathatod – a QR-kódot újra beolvasva is, a megmaradt képeid megmaradnak.` +
+        (pending > 0 ? ' A képeid feltöltése még folyamatban van, ezt az oldalt ne zárd be, amíg be nem fejeződik.' : ''),
+      [{ label: 'Fotózás folytatása', onClick: startCamera }, ...galleryAction()]
+    );
   }
 
   function showDone() {
@@ -292,6 +307,7 @@
     showStart();
   });
   $('startBtn').addEventListener('click', startCamera);
+  $('close').addEventListener('click', pause);
   $('shutter').addEventListener('click', shoot);
   $('switch').addEventListener('click', () => {
     facing = facing === 'environment' ? 'user' : 'environment';

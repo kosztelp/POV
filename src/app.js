@@ -149,6 +149,7 @@ function createApp(storage) {
       used,
       remaining: Math.max(0, ev.maxShots - used),
       canViewGallery: ev.visibility === 'guests' || auth.isAdmin(req),
+      isAdmin: auth.isAdmin(req),
     });
   });
 
