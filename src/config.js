@@ -10,6 +10,7 @@ try {
 const config = {
   appName: process.env.APP_NAME || 'Eseménykamera',
   port: Number(process.env.PORT) || 3000,
+  contactEmail: process.env.CONTACT_EMAIL || '',
   publicUrl: (process.env.PUBLIC_URL || '').replace(/\/+$/, ''),
   adminPassword: process.env.ADMIN_PASSWORD || '',
   sessionSecret: process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD || '',

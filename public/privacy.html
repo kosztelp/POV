@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adatvédelmi tájékoztató</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="page" style="max-width:720px;line-height:1.6">
+    <h1>Adatvédelmi tájékoztató – <span class="app-name">Eseménykamera</span></h1>
+
+    <h2>Mi ez az alkalmazás?</h2>
+    <p>Az <span class="app-name">Eseménykamera</span> egy webes alkalmazás, amellyel egy esemény (pl. esküvő)
+      vendégei QR-kód beolvasása után korlátozott számú fényképet készíthetnek. A képek az esemény
+      szervezőjéhez kerülnek.</p>
+
+    <h2>Milyen adatokat kezelünk?</h2>
+    <ul>
+      <li><b>Fényképek</b>, amelyeket a vendég az alkalmazással készít és feltölt.</li>
+      <li><b>Név</b> – csak ha a szervező bekéri, és a vendég megadja. Ez a kép mellé kerül.</li>
+      <li><b>Véletlen eszközazonosító</b> – a böngészőben tárolt, véletlenszerűen generált azonosító,
+        amely csak arra szolgál, hogy egy eszköz ne lépje túl a képek számára vonatkozó korlátot.
+        Nem kapcsolódik személyes adathoz.</li>
+      <li>A szervezői felülethez egy bejelentkezési süti (cookie) tartozik. A vendégek oldalán nincs
+        nyomkövető vagy reklámcélú süti, és nincs analitika.</li>
+    </ul>
+
+    <h2>Hol tárolódnak a képek?</h2>
+    <p>A képek az esemény szervezőjének saját Google Drive tárhelyére kerülnek. A szervező dönti el,
+      hogy a vendégek láthatják-e egymás képeit egy közös galériában.</p>
+
+    <h2>Google-adatok használata</h2>
+    <p>Az alkalmazás kizárólag a <b>szervező</b> Google-fiókjához kér hozzáférést, és csak a
+      <code>drive.file</code> jogosultsággal: így csak azokat a mappákat és fájlokat éri el, amelyeket
+      maga hozott létre (az eseménymappákat és a feltöltött képeket). A szervező Drive-jának többi
+      tartalmához nem fér hozzá. A Google-adatokat nem adjuk át harmadik félnek, nem használjuk
+      reklámcélra, és csak az alkalmazás működéséhez (képek mentése, listázása, megjelenítése)
+      használjuk. A vendégeknek nem kell Google-fiókkal bejelentkezniük.</p>
+
+    <h2>Meddig tároljuk az adatokat?</h2>
+    <p>A képek addig maradnak meg, amíg a szervező a Google Drive-ján nem törli őket.</p>
+
+    <h2>Kapcsolat, törlési kérés</h2>
+    <p>Ha szeretnéd, hogy egy általad készített képet töröljünk, írj a szervezőnek<span id="contact"></span>.</p>
+  </main>
+  <script>
+    fetch('/api/app').then((r) => r.json()).then((d) => {
+      document.querySelectorAll('.app-name').forEach((el) => (el.textContent = d.appName));
+      if (d.contactEmail) {
+        const a = document.createElement('a');
+        a.href = 'mailto:' + d.contactEmail;
+        a.textContent = d.contactEmail;
+        const c = document.getElementById('contact');
+        c.append(': ', a);
+      }
+    }).catch(() => {});
+  </script>
+</body>
+</html>

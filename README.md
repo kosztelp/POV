@@ -59,9 +59,13 @@ ezért a lépések elnevezése eltérhet attól, amit látsz.
 3. **OAuth consent screen** (újabban „Google Auth Platform”):
    - User type: **External**. Add meg az app nevét és az e-mail-címed.
    - Scope: `https://www.googleapis.com/auth/drive.file`
-   - Állítsd a publishing statust **In production** értékre.
-     A Google dokumentációja szerint *Testing* módban a refresh token **7 nap után lejár**,
-     és akkor az app nem tud tovább menteni.
+   - **Test users**: add hozzá a saját Gmail-címedet.
+   - Éles (**In production**) módhoz a Google kötelezően kér **homepage URL**-t és
+     **privacy policy URL**-t a Branding oldalon. Ezek az app élesítése után:
+     `https://<a-te-címed>/` és `https://<a-te-címed>/adatvedelem`.
+     Amíg ez nincs meg, *Testing* módban is működik, de a Google dokumentációja szerint
+     ott a refresh token **7 nap után lejár**, ezért az esemény előtt 1–2 nappal
+     futtasd újra az `npm run google-auth` parancsot, vagy publikáld az appot.
    - Mivel az app nincs ellenőrizve, belépéskor a Google figyelmeztetést mutathat
      („Google hasn't verified this app”). Saját használatra az „Advanced → Go to …”
      linkkel tovább lehet lépni.
@@ -86,6 +90,7 @@ vagy egy saját VPS). A beállítandó környezeti változók:
 |---|---|
 | `ADMIN_PASSWORD` | hosszú jelszó a `/admin` felülethez |
 | `SESSION_SECRET` | hosszú véletlen szöveg |
+| `CONTACT_EMAIL` | kapcsolati e-mail az adatvédelmi oldalon |
 | `PUBLIC_URL` | az app nyilvános címe, pl. `https://kamera.valami.hu` (ebbe mutat a QR) |
 | `STORAGE` | `gdrive` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | lásd fent |

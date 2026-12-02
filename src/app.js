@@ -129,12 +129,13 @@ function createApp(storage) {
   const page = (file) => (req, res) => res.sendFile(path.join(PUBLIC, file));
   app.get('/', page('index.html'));
   app.get('/admin', page('admin.html'));
+  app.get('/adatvedelem', page('privacy.html'));
   app.get('/admin/nyomtatas/:id', page('print.html'));
   app.get('/e/:id', page('camera.html'));
   app.get('/e/:id/galeria', page('gallery.html'));
   app.use('/static', express.static(PUBLIC, { maxAge: '1h' }));
 
-  app.get('/api/app', (req, res) => res.json({ appName: config.appName }));
+  app.get('/api/app', (req, res) => res.json({ appName: config.appName, contactEmail: config.contactEmail }));
 
   // ---------- Vendég API ----------
   app.get('/api/events/:id', async (req, res) => {
