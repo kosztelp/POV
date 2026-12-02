@@ -159,12 +159,14 @@ A mappán kívül csak ezek maradnak, ha a telepítés során létrejöttek (Win
 | Git (ha telepítetted) | telepített program | `winget uninstall Git.Git` |
 | npm letöltési cache | `%LocalAppData%\npm-cache` | `npm cache clean --force` (a Node.js eltávolítása előtt), vagy a mappa törlése |
 | Git bejelentkezési adat (ha kért a `git clone`) | Windows Hitelesítőadat-kezelő | Vezérlőpult → Hitelesítőadat-kezelő → Windows-hitelesítő adatok → `git:https://github.com` |
+| cloudflared beállítási mappa (az ideiglenes tunnel valószínűleg nem hozza létre) | `C:\Users\<név>\.cloudflared` | ha létezik, a mappa törlése |
 | A böngészőben tárolt eszközazonosító és feltöltési sor | a böngésző webhelyadatai (`localhost:3000`) | a böngészőben a webhely adatainak törlése |
 
 Online (nem a gépeden) ezek maradnak:
 - Google Cloud projekt: console.cloud.google.com → projekt → **Shut down**
 - Az app hozzáférése a Google-fiókodhoz: myaccount.google.com → Biztonság → harmadik féltől származó alkalmazások → Eseménykamera → hozzáférés megszüntetése
 - A képek a Drive-on: az **Eseménykamera** mappa
+- Ha használtad: a Vercel-projekt (vercel.com → projekt → Settings → Delete Project)
 
 ## Tervek
 
