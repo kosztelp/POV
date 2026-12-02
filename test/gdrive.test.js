@@ -1,0 +1,136 @@
+'use strict';
+
+/*
+ * A Google Drive adapter tesztje egy memóriában futó, leegyszerűsített
+ * "hamis Drive"-val. Ez a kérések felépítését (keresés, multipart feltöltés,
+ * letöltés) ellenőrzi – azt NEM bizonyítja, hogy a valódi Google API
+ * pontosan így válaszol.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const gdrive = require('../src/storage/gdrive');
+
+function fakeDrive() {
+  const files = new Map();
+  let n = 0;
+  const calls = [];
+
+  function matches(f, qs) {
+    const parent = qs.match(/'([^']+)' in parents/);
+    if (parent && !(f.parents || []).includes(parent[1])) return false;
+    const mime = qs.match(/mimeType='([^']+)'/);
+    if (mime && f.mimeType !== mime[1]) return false;
+    const contains = qs.match(/mimeType contains '([^']+)'/);
+    if (contains && !f.mimeType.includes(contains[1])) return false;
+    const prop = qs.match(/key='(\w+)' and value='([^']+)'/);
+    if (prop && (f.appProperties || {})[prop[1]] !== prop[2]) return false;
+    return !f.trashed;
+  }
+
+  const json = (data, status = 200) =>
+    new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+
+  async function handler(url, opts = {}) {
+    const u = new URL(url);
+    const method = opts.method || 'GET';
+    calls.push(`${method} ${u.pathname}`);
+    if (u.host === 'oauth2.googleapis.com') return json({ access_token: 'tok', expires_in: 3600 });
+    assert.equal(opts.headers.authorization, 'Bearer tok');
+
+    if (u.pathname === '/drive/v3/files' && method === 'GET') {
+      const list = [...files.values()].filter((f) => matches(f, u.searchParams.get('q')));
+      return json({ files: list });
+    }
+    if (u.pathname === '/drive/v3/files' && method === 'POST') {
+      const meta = JSON.parse(opts.body);
+      const f = { id: `f${++n}`, webViewLink: `https://drive.example/f${n}`, ...meta };
+      files.set(f.id, f);
+      return json(f);
+    }
+    if (u.pathname === '/upload/drive/v3/files') {
+      assert.equal(u.searchParams.get('uploadType'), 'multipart');
+      const boundary = opts.headers['content-type'].match(/boundary=(\S+)/)[1];
+      const body = opts.body;
+      const text = body.toString('latin1');
+      const parts = text.split(`--${boundary}`);
+      assert.equal(parts.at(-1).trim(), '--', 'záró boundary');
+      const meta = JSON.parse(Buffer.from(parts[1].split('\r\n\r\n')[1].trimEnd(), 'latin1').toString('utf8'));
+      const mediaStart = text.indexOf('\r\n\r\n', text.indexOf(`--${boundary}`, 10)) + 4;
+      const mediaEnd = text.lastIndexOf(`\r\n--${boundary}--`);
+      const f = { id: `f${++n}`, ...meta, media: body.subarray(mediaStart, mediaEnd), createdTime: new Date().toISOString() };
+      files.set(f.id, f);
+      return json({ id: f.id });
+    }
+    const m = u.pathname.match(/^\/drive\/v3\/files\/([^/]+)$/);
+    if (m) {
+      const f = files.get(decodeURIComponent(m[1]));
+      if (!f) return json({ error: 'notFound' }, 404);
+      if (method === 'PATCH') {
+        Object.assign(f, JSON.parse(opts.body));
+        return json(f);
+      }
+      if (u.searchParams.get('alt') === 'media') {
+        return new Response(f.media, { headers: { 'content-type': f.mimeType } });
+      }
+      return json(f);
+    }
+    throw new Error(`váratlan kérés: ${method} ${url}`);
+  }
+
+  return { files, calls, handler };
+}
+
+test('Google Drive adapter – hamis Drive-val', async () => {
+  const drive = fakeDrive();
+  const realFetch = global.fetch;
+  global.fetch = drive.handler;
+  try {
+    const s = gdrive.create({ clientId: 'c', clientSecret: 's', refreshToken: 'r', rootFolderName: 'Eseménykamera' });
+
+    const ev = await s.createEvent({
+      id: 'evt12345', title: 'Anna & Péter', maxShots: 10, visibility: 'organizer',
+      active: true, askName: true, createdAt: '2026-12-02T10:00:00Z',
+    });
+    assert.equal(ev.title, 'Anna & Péter');
+    assert.equal(ev.askName, true);
+    assert.ok(ev.storageUrl);
+
+    // A gyökérmappát csak egyszer hozza létre
+    await s.createEvent({ id: 'evt99999', title: 'Másik', maxShots: 5, visibility: 'guests', active: true, askName: false, createdAt: '2026-12-01T10:00:00Z' });
+    const roots = [...drive.files.values()].filter((f) => f.appProperties && f.appProperties.ekRoot);
+    assert.equal(roots.length, 1);
+
+    assert.equal((await s.listEvents()).length, 2);
+    assert.equal((await s.getEvent('evt12345')).maxShots, 10);
+    assert.equal(await s.getEvent('nincsilyen'), null);
+
+    const updated = await s.updateEvent('evt12345', { visibility: 'guests', title: 'Új név' });
+    assert.equal(updated.visibility, 'guests');
+    assert.equal(updated.title, 'Új név');
+    assert.equal(updated.askName, true);
+
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from([0, 13, 10, 45, 45, 255, 128])]);
+    const { id } = await s.addPhoto('evt12345', {
+      buffer: jpeg, mime: 'image/jpeg', ext: 'jpg', fileName: 'kep.jpg',
+      deviceId: 'dev-aaaaaa', clientId: 'cli-aaaaaa', guestName: 'Kati',
+    });
+    assert.equal(await s.countPhotosByDevice('evt12345', 'dev-aaaaaa'), 1);
+    assert.equal(await s.countPhotosByDevice('evt12345', 'dev-bbbbbb'), 0);
+    assert.equal(await s.hasPhoto('evt12345', 'cli-aaaaaa'), true);
+
+    const photos = await s.listPhotos('evt12345');
+    assert.equal(photos.length, 1);
+    assert.equal(photos[0].guestName, 'Kati');
+
+    const got = await s.getPhoto('evt12345', id);
+    const chunks = [];
+    for await (const c of got.stream) chunks.push(c);
+    assert.deepEqual(Buffer.concat(chunks), jpeg, 'a feltöltött bájtok változatlanul visszajönnek');
+
+    // Másik esemény azonosítójával nem lehet elkérni a képet
+    assert.equal(await s.getPhoto('evt99999', id), null);
+  } finally {
+    global.fetch = realFetch;
+  }
+});

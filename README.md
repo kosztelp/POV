@@ -1,0 +1,113 @@
+# Eseménykamera
+
+Közös „eldobható fényképezőgép” eseményekre (esküvő, buli, szülinap).
+A vendég beolvas egy QR-kódot, a böngészőben megnyílik a kamera, és készíthet
+**N darab** (alapból 10) képet. A képek a szervező **Google Drive**-jára kerülnek.
+
+- Nem kell appot telepíteni, böngészőben fut (iPhone: Safari, Android: Chrome).
+- Több esemény kezelhető, mindegyiknek saját QR-kódja és Drive-mappája van.
+- Eseményenként állítható:
+  - hány képet készíthet egy vendég,
+  - ki láthatja a képeket: **csak a szervező** vagy **a vendégek is** (közös galéria),
+  - nyitva van-e még a fotózás,
+  - bekérje-e a vendég nevét.
+- Rossz térerőnél a képek a telefonon várakoznak, és később automatikusan feltöltődnek.
+- A szervezői felületen nyomtatható QR-kártya készíthető az asztalokra.
+
+## Hogyan működik
+
+```
+QR-kód ──► https://<a-te-címed>/e/<esemény-azonosító>
+             │  böngészős kamera, „10 kép maradt”
+             ▼
+         Node.js szerver ──► Google Drive: Eseménykamera/<Esemény neve>/*.jpg
+```
+
+A szerver a szervező nevében, OAuth-tal dolgozik, és csak `drive.file` jogosultságot kér.
+Ez azt jelenti, hogy **csak a saját maga által létrehozott mappákat és fájlokat látja**,
+a Drive többi részéhez nem fér hozzá. Külön adatbázis nem kell: az esemény
+beállításai az eseménymappa leírásában vannak.
+
+**A korlátról:** a „10 kép” limit eszközönként (böngészőnként) számolódik.
+Bejelentkezés nélkül ezt nem lehet tökéletesen kikényszeríteni: inkognitó ablakban vagy
+másik böngészőben valaki újrakezdheti. Egy esküvőn ez várhatóan nem gond.
+
+## Kipróbálás a saját gépeden (Drive nélkül)
+
+Kell hozzá: Node.js 20.12 vagy újabb.
+
+```bash
+npm install
+cp .env.example .env     # állíts be ADMIN_PASSWORD-öt
+npm start
+```
+
+Ezután nyisd meg a `http://localhost:3000/admin` oldalt, és hozz létre egy eseményt.
+Ebben a módban (`STORAGE=local`) a képek a `data/` mappába kerülnek.
+
+> A telefonos kamera csak **HTTPS**-en működik (kivétel: `localhost`). Ha a saját
+> telefonoddal akarod tesztelni a gépeden futó appot, kell egy HTTPS-alagút,
+> például a Cloudflare `cloudflared` eszköze (`cloudflared tunnel --url http://localhost:3000`).
+
+## Google Drive beállítása (egyszer kell)
+
+A Google Cloud Console felülete és a menük nevei időnként változnak,
+ezért a lépések elnevezése eltérhet attól, amit látsz.
+
+1. Nyisd meg a <https://console.cloud.google.com/> oldalt, és hozz létre egy új projektet.
+2. **APIs & Services → Library**: keresd meg és kapcsold be a **Google Drive API**-t.
+3. **OAuth consent screen** (újabban „Google Auth Platform”):
+   - User type: **External**. Add meg az app nevét és az e-mail-címed.
+   - Scope: `https://www.googleapis.com/auth/drive.file`
+   - Állítsd a publishing statust **In production** értékre.
+     A Google dokumentációja szerint *Testing* módban a refresh token **7 nap után lejár**,
+     és akkor az app nem tud tovább menteni.
+   - Mivel az app nincs ellenőrizve, belépéskor a Google figyelmeztetést mutathat
+     („Google hasn't verified this app”). Saját használatra az „Advanced → Go to …”
+     linkkel tovább lehet lépni.
+4. **Credentials → Create credentials → OAuth client ID**, típusa: **Desktop app**.
+   Másold be a Client ID-t és a Client secretet a `.env` fájlba
+   (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
+5. A saját gépeden futtasd ezt:
+   ```bash
+   npm run google-auth
+   ```
+   Nyisd meg a kiírt linket, és lépj be azzal a Gmail-fiókkal, amelyikbe a képeket menteni szeretnéd.
+   A végén a parancs kiírja a `GOOGLE_REFRESH_TOKEN=...` sort. Ezt is írd be a `.env`-be.
+6. A `.env`-ben állítsd be: `STORAGE=gdrive`. Indítsd újra az appot.
+   Az első esemény létrehozásakor a Drive-odon megjelenik az **Eseménykamera** mappa.
+
+## Élesítés (hogy a vendégek elérjék)
+
+Bármilyen tárhely jó, amely Node.js-t futtat és HTTPS-t ad (pl. Render, Railway, Fly.io,
+vagy egy saját VPS). A beállítandó környezeti változók:
+
+| Változó | Érték |
+|---|---|
+| `ADMIN_PASSWORD` | hosszú jelszó a `/admin` felülethez |
+| `SESSION_SECRET` | hosszú véletlen szöveg |
+| `PUBLIC_URL` | az app nyilvános címe, pl. `https://kamera.valami.hu` (ebbe mutat a QR) |
+| `STORAGE` | `gdrive` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | lásd fent |
+
+Indítóparancs: `npm start`.
+
+Figyelj rá, hogy az ingyenes csomagok egy része inaktivitás után „elalszik”, és az első
+megnyitás ilyenkor lassú lehet. Az esemény napjára érdemes ezt ellenőrizni,
+vagy fizetős, folyamatosan futó csomagot választani.
+
+## Tesztek
+
+```bash
+npm test
+```
+
+A tesztek a helyi tárhellyel a teljes folyamatot lefedik: esemény létrehozása, 10 képes limit,
+dupla feltöltés kiszűrése, láthatóság és lezárás. A Google Drive adaptert egy
+memóriában futó, hamis Drive-val tesztelik. Ez nem helyettesíti a valódi Google-fiókkal végzett próbát.
+
+## Tervek
+
+- OneDrive tárhely: az adapter-felület (`src/storage/index.js`) erre elő van készítve.
+- Kisebb előnézeti képek a galériához (most a teljes képeket tölti be).
+- Késleltetett „előhívás” (pl. a képek csak másnap reggel látszanak).

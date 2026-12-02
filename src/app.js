@@ -1,0 +1,293 @@
+'use strict';
+
+const path = require('node:path');
+const crypto = require('node:crypto');
+const express = require('express');
+const multer = require('multer');
+const QRCode = require('qrcode');
+
+const config = require('./config');
+const auth = require('./auth');
+
+const PUBLIC = path.join(__dirname, '..', 'public');
+const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
+
+function newEventId() {
+  return crypto.randomBytes(6).toString('base64url'); // 8 karakter, nem kitalálható
+}
+
+// Kép típusának ellenőrzése a fájl első bájtjai alapján
+function detectImage(buf) {
+  if (buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
+    return { mime: 'image/png', ext: 'png' };
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP')
+    return { mime: 'image/webp', ext: 'webp' };
+  if (buf.toString('ascii', 4, 8) === 'ftyp') {
+    const brand = buf.toString('ascii', 8, 12);
+    if (/^(heic|heix|hevc|heim|heis|mif1|msf1)$/.test(brand)) return { mime: 'image/heic', ext: 'heic' };
+  }
+  return null;
+}
+
+function cleanName(s) {
+  return String(s || '')
+    .replace(/[\u0000-\u001f<>:"/\\|?*]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
+}
+
+function stamp(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+}
+
+function publicEvent(ev) {
+  const { id, title, maxShots, visibility, active, askName } = ev;
+  return { id, title, maxShots, visibility, active, askName };
+}
+
+function validateSettings(body, { partial }) {
+  const out = {};
+  const errors = [];
+  if (body.title !== undefined || !partial) {
+    const title = cleanName(body.title).slice(0, 80);
+    if (!title) errors.push('Adj meg egy nevet az eseménynek.');
+    out.title = title;
+  }
+  if (body.maxShots !== undefined || !partial) {
+    const n = Number(body.maxShots ?? 10);
+    if (!Number.isInteger(n) || n < 1 || n > 100) errors.push('A képek száma 1 és 100 között lehet.');
+    out.maxShots = n;
+  }
+  if (body.visibility !== undefined || !partial) {
+    const v = body.visibility ?? 'organizer';
+    if (!['organizer', 'guests'].includes(v)) errors.push('Érvénytelen láthatóság.');
+    out.visibility = v;
+  }
+  if (body.active !== undefined || !partial) out.active = body.active === undefined ? true : !!body.active;
+  if (body.askName !== undefined || !partial) out.askName = !!body.askName;
+  return { out, errors };
+}
+
+function createApp(storage) {
+  const app = express();
+  app.set('trust proxy', true);
+  app.disable('x-powered-by');
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=()');
+    next();
+  });
+
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: config.maxUploadBytes, files: 1, fields: 10 },
+  });
+
+  // Egy eszköz egyszerre csak egy képet tölthet fel eseményenként (a limit miatt)
+  const locks = new Map();
+  async function withLock(key, fn) {
+    const prev = locks.get(key) || Promise.resolve();
+    let release;
+    const mine = new Promise((r) => (release = r));
+    const chain = prev.then(() => mine);
+    locks.set(key, chain);
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (locks.get(key) === chain) locks.delete(key);
+    }
+  }
+
+  async function loadEvent(req, res) {
+    const { id } = req.params;
+    if (!ID_RE.test(id)) {
+      res.status(404).json({ error: 'not_found' });
+      return null;
+    }
+    const ev = await storage.getEvent(id);
+    if (!ev) {
+      res.status(404).json({ error: 'not_found' });
+      return null;
+    }
+    return ev;
+  }
+
+  function eventUrl(req, id) {
+    const base = config.publicUrl || `${req.protocol}://${req.get('host')}`;
+    return `${base}/e/${id}`;
+  }
+
+  // ---------- Oldalak ----------
+  const page = (file) => (req, res) => res.sendFile(path.join(PUBLIC, file));
+  app.get('/', page('index.html'));
+  app.get('/admin', page('admin.html'));
+  app.get('/admin/nyomtatas/:id', page('print.html'));
+  app.get('/e/:id', page('camera.html'));
+  app.get('/e/:id/galeria', page('gallery.html'));
+  app.use('/static', express.static(PUBLIC, { maxAge: '1h' }));
+
+  app.get('/api/app', (req, res) => res.json({ appName: config.appName }));
+
+  // ---------- Vendég API ----------
+  app.get('/api/events/:id', async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    const device = String(req.query.device || '');
+    let used = 0;
+    if (ID_RE.test(device)) used = await storage.countPhotosByDevice(ev.id, device);
+    res.json({
+      ...publicEvent(ev),
+      used,
+      remaining: Math.max(0, ev.maxShots - used),
+      canViewGallery: ev.visibility === 'guests' || auth.isAdmin(req),
+    });
+  });
+
+  app.post('/api/events/:id/photos', upload.single('photo'), async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    if (!ev.active) return res.status(403).json({ error: 'closed' });
+
+    const device = String(req.body.device || '');
+    const clientId = String(req.body.clientId || '');
+    if (!ID_RE.test(device) || !ID_RE.test(clientId)) return res.status(400).json({ error: 'bad_request' });
+    if (!req.file) return res.status(400).json({ error: 'no_file' });
+    const type = detectImage(req.file.buffer);
+    if (!type) return res.status(415).json({ error: 'not_image' });
+
+    const guestName = cleanName(req.body.name);
+    const takenAt = new Date(Number(req.body.takenAt) || Date.now());
+
+    const result = await withLock(`${ev.id}:${device}`, async () => {
+      // Ha ezt a képet már feltöltötték (pl. megszakadt a válasz), ne számoljuk újra
+      if (await storage.hasPhoto(ev.id, clientId)) {
+        return { status: 200, duplicate: true };
+      }
+      const used = await storage.countPhotosByDevice(ev.id, device);
+      if (used >= ev.maxShots) return { status: 409, error: 'limit' };
+      const fileName = [stamp(takenAt), guestName.replace(/ /g, '-') || null, clientId.slice(0, 6)]
+        .filter(Boolean)
+        .join('_') + `.${type.ext}`;
+      await storage.addPhoto(ev.id, {
+        buffer: req.file.buffer,
+        mime: type.mime,
+        ext: type.ext,
+        fileName,
+        deviceId: device,
+        clientId,
+        guestName,
+      });
+      return { status: 201 };
+    });
+
+    const used = await storage.countPhotosByDevice(ev.id, device);
+    const body = { remaining: Math.max(0, ev.maxShots - used) };
+    if (result.error) body.error = result.error;
+    res.status(result.status).json(body);
+  });
+
+  function canView(req, ev) {
+    return ev.visibility === 'guests' || auth.isAdmin(req);
+  }
+
+  app.get('/api/events/:id/photos', async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    if (!canView(req, ev)) return res.status(403).json({ error: 'private' });
+    const photos = await storage.listPhotos(ev.id);
+    res.json({ event: publicEvent(ev), photos: photos.reverse() });
+  });
+
+  app.get('/api/events/:id/photos/:photoId', async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    if (!canView(req, ev)) return res.status(403).json({ error: 'private' });
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(req.params.photoId)) return res.status(404).end();
+    const photo = await storage.getPhoto(ev.id, req.params.photoId);
+    if (!photo) return res.status(404).end();
+    res.setHeader('Content-Type', photo.mime);
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    photo.stream.on('error', () => res.destroy());
+    photo.stream.pipe(res);
+  });
+
+  // ---------- Szervezői API ----------
+  app.post('/api/admin/login', express.json(), (req, res) => {
+    if (!config.adminPassword) return res.status(500).json({ error: 'no_admin_password' });
+    if (!auth.checkPassword(req.body && req.body.password)) return res.status(401).json({ error: 'wrong_password' });
+    auth.setAdminCookie(req, res);
+    res.json({ ok: true });
+  });
+
+  app.post('/api/admin/logout', (req, res) => {
+    auth.clearAdminCookie(res);
+    res.json({ ok: true });
+  });
+
+  app.get('/api/admin/me', (req, res) => res.json({ admin: auth.isAdmin(req), storage: storage.kind }));
+
+  app.get('/api/admin/events', auth.requireAdmin, async (req, res) => {
+    const events = await storage.listEvents();
+    res.json({ events: events.map((ev) => ({ ...ev, url: eventUrl(req, ev.id) })) });
+  });
+
+  app.get('/api/admin/events/:id', auth.requireAdmin, async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    const photos = await storage.listPhotos(ev.id);
+    res.json({ ...ev, url: eventUrl(req, ev.id), photoCount: photos.length });
+  });
+
+  app.post('/api/admin/events', auth.requireAdmin, express.json(), async (req, res) => {
+    const { out, errors } = validateSettings(req.body || {}, { partial: false });
+    if (errors.length) return res.status(400).json({ error: errors.join(' ') });
+    const ev = await storage.createEvent({ id: newEventId(), ...out, createdAt: new Date().toISOString() });
+    res.status(201).json({ ...ev, url: eventUrl(req, ev.id) });
+  });
+
+  app.patch('/api/admin/events/:id', auth.requireAdmin, express.json(), async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    const { out, errors } = validateSettings(req.body || {}, { partial: true });
+    if (errors.length) return res.status(400).json({ error: errors.join(' ') });
+    const next = await storage.updateEvent(ev.id, out);
+    res.json({ ...next, url: eventUrl(req, ev.id) });
+  });
+
+  app.get('/api/admin/events/:id/qr.:fmt', auth.requireAdmin, async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    const url = eventUrl(req, ev.id);
+    if (req.params.fmt === 'svg') {
+      res.type('image/svg+xml').send(await QRCode.toString(url, { type: 'svg', margin: 2 }));
+    } else if (req.params.fmt === 'png') {
+      res.setHeader('Content-Disposition', `attachment; filename="qr-${ev.id}.png"`);
+      res.type('image/png').send(await QRCode.toBuffer(url, { width: 1200, margin: 2 }));
+    } else {
+      res.status(404).end();
+    }
+  });
+
+  // ---------- Hibakezelés ----------
+  app.use('/api', (req, res) => res.status(404).json({ error: 'not_found' }));
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    if (err instanceof multer.MulterError) {
+      return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: err.code });
+    }
+    console.error(err);
+    if (!res.headersSent) res.status(500).json({ error: 'server_error' });
+  });
+
+  return app;
+}
+
+module.exports = { createApp, detectImage };

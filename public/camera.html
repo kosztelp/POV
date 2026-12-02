@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#000000">
+  <title>Kamera</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="camera">
+  <div class="cam-wrap">
+    <video id="video" playsinline autoplay muted></video>
+    <div class="flash" id="flash"></div>
+
+    <div class="cam-top"><h1 id="title">Betöltés…</h1></div>
+
+    <div class="status hidden" id="status"></div>
+
+    <div class="cam-bottom" id="controls">
+      <div class="counter"><b id="remaining">–</b><span>kép maradt</span></div>
+      <button class="shutter" id="shutter" aria-label="Fotó készítése" disabled></button>
+      <div class="side-right">
+        <button class="icon-btn" id="switch" aria-label="Kamera váltása" title="Kamera váltása">⟲</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Név bekérése -->
+  <div class="overlay hidden" id="nameBox">
+    <form class="box" id="nameForm">
+      <h2 id="nameTitle">Szia!</h2>
+      <p>Írd be a neved, hogy tudjuk, ki készítette a képeket.</p>
+      <input id="nameInput" maxlength="40" autocomplete="given-name" placeholder="Neved" required>
+      <div class="actions"><button type="submit">Indulhat a fotózás</button></div>
+    </form>
+  </div>
+
+  <!-- Indítás (kamera engedély kérése gombnyomásra – iOS miatt is jobb így) -->
+  <div class="overlay hidden" id="startBox">
+    <div class="box">
+      <h2 id="startTitle"></h2>
+      <p id="startText"></p>
+      <div class="actions">
+        <button id="startBtn">Kamera megnyitása</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hiba / vége -->
+  <div class="overlay hidden" id="msgBox">
+    <div class="box">
+      <h2 id="msgTitle"></h2>
+      <p id="msgText"></p>
+      <div class="actions" id="msgActions"></div>
+    </div>
+  </div>
+
+  <input type="file" id="fileInput" accept="image/*" capture="environment" class="hidden">
+  <canvas id="canvas" class="hidden"></canvas>
+  <script src="/static/queue.js"></script>
+  <script src="/static/camera.js"></script>
+</body>
+</html>

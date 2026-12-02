@@ -1,0 +1,33 @@
+'use strict';
+
+/*
+ * Tárhely-interfész. Minden adapter ezeket az aszinkron függvényeket adja:
+ *
+ *   listEvents()                          -> Event[]
+ *   getEvent(id)                          -> Event | null
+ *   createEvent(event)                    -> Event
+ *   updateEvent(id, patch)                -> Event
+ *   countPhotosByDevice(eventId, device)  -> number
+ *   hasPhoto(eventId, clientId)           -> boolean
+ *   addPhoto(eventId, photo)              -> { id }
+ *   listPhotos(eventId)                   -> Photo[]  ({ id, name, guestName, createdAt })
+ *   getPhoto(eventId, photoId)            -> { stream, mime } | null
+ *
+ * Event: { id, title, maxShots, visibility: 'organizer'|'guests', active, askName,
+ *          createdAt, storageUrl? }
+ */
+
+const config = require('../config');
+
+function createStorage(kind = config.storage) {
+  switch (kind) {
+    case 'local':
+      return require('./local').create(config.dataDir);
+    case 'gdrive':
+      return require('./gdrive').create(config.google);
+    default:
+      throw new Error(`Ismeretlen STORAGE érték: ${kind} (lehet: local, gdrive)`);
+  }
+}
+
+module.exports = { createStorage };

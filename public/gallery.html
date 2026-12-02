@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Galéria</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="page">
+    <h1 id="title">Galéria</h1>
+    <p class="muted" id="info"></p>
+    <div class="grid" id="grid"></div>
+  </main>
+  <div class="lightbox hidden" id="lightbox">
+    <img id="lbImg" alt="">
+    <div class="meta" id="lbMeta"></div>
+    <div class="row">
+      <button class="secondary" id="lbPrev">‹</button>
+      <a class="btn" id="lbDownload" download>Letöltés</a>
+      <button class="secondary" id="lbClose">Bezárás</button>
+      <button class="secondary" id="lbNext">›</button>
+    </div>
+  </div>
+  <script>
+  'use strict';
+  (async () => {
+    const $ = (id) => document.getElementById(id);
+    const eventId = location.pathname.split('/')[2];
+    const res = await fetch(`/api/events/${eventId}/photos`);
+    if (res.status === 403) {
+      $('info').textContent = 'Ennél az eseménynél a képeket csak a szervezők látják.';
+      return;
+    }
+    if (!res.ok) {
+      $('info').textContent = res.status === 404 ? 'Nincs ilyen esemény.' : 'Hiba történt, próbáld újra később.';
+      return;
+    }
+    const { event, photos } = await res.json();
+    document.title = event.title;
+    $('title').textContent = event.title;
+    $('info').innerHTML = '';
+    $('info').append(`${photos.length} kép · `);
+    const back = document.createElement('a');
+    back.href = `/e/${eventId}`;
+    back.textContent = 'vissza a kamerához';
+    $('info').append(back);
+
+    const src = (p) => `/api/events/${eventId}/photos/${encodeURIComponent(p.id)}`;
+    let current = -1;
+
+    photos.forEach((p, i) => {
+      const a = document.createElement('a');
+      a.href = src(p);
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.src = src(p);
+      img.alt = p.guestName ? `Készítette: ${p.guestName}` : 'Fotó';
+      a.append(img);
+      a.addEventListener('click', (e) => { e.preventDefault(); open(i); });
+      $('grid').append(a);
+    });
+
+    function open(i) {
+      current = (i + photos.length) % photos.length;
+      const p = photos[current];
+      $('lbImg').src = src(p);
+      $('lbDownload').href = src(p);
+      $('lbDownload').setAttribute('download', p.name);
+      const when = new Date(p.createdAt).toLocaleString('hu-HU');
+      $('lbMeta').textContent = (p.guestName ? `${p.guestName} · ` : '') + when;
+      $('lightbox').classList.remove('hidden');
+    }
+    const close = () => $('lightbox').classList.add('hidden');
+    $('lbClose').onclick = close;
+    $('lbPrev').onclick = () => open(current - 1);
+    $('lbNext').onclick = () => open(current + 1);
+    document.addEventListener('keydown', (e) => {
+      if ($('lightbox').classList.contains('hidden')) return;
+      if (e.key === 'Escape') close();
+      if (e.key === 'ArrowLeft') open(current - 1);
+      if (e.key === 'ArrowRight') open(current + 1);
+    });
+  })();
+  </script>
+</body>
+</html>

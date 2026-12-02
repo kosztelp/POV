@@ -1,0 +1,305 @@
+'use strict';
+
+/*
+ * Google Drive tárhely – a szervező saját (privát Gmail) Drive-jába ment.
+ *
+ * Az app OAuth-tal, a szervező nevében dolgozik (refresh token), "drive.file"
+ * jogosultsággal: csak azokat a fájlokat/mappákat látja, amelyeket ő maga hozott
+ * létre. Szerkezet a Drive-ban:
+ *
+ *   Eseménykamera/                (gyökérmappa, appProperties.ekRoot = '1')
+ *     Anna & Péter esküvője/      (esemény, appProperties.ekEvent = <id>,
+ *       2026-12-02_18-30-12_...jpg  beállítások JSON-ban a mappa leírásában)
+ *
+ * Képek appProperties: ekDevice (eszközazonosító), ekClient (kliens képazonosító).
+ */
+
+const { Readable } = require('node:stream');
+const crypto = require('node:crypto');
+
+const API = 'https://www.googleapis.com/drive/v3';
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+const FOLDER = 'application/vnd.google-apps.folder';
+const SETTINGS_KEYS = ['maxShots', 'visibility', 'active', 'askName', 'createdAt'];
+
+// Drive keresőkifejezésbe kerülő érték escape-elése
+const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+function create(google) {
+  if (!google.clientId || !google.clientSecret || !google.refreshToken) {
+    throw new Error(
+      'Google Drive tárhelyhez kell: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN ' +
+        '(a refresh tokent az `npm run google-auth` paranccsal kapod meg).'
+    );
+  }
+
+  let token = null; // { value, exp }
+  let rootId = null;
+  const folderCache = new Map(); // eventId -> folderId
+  const photoParent = new Map(); // photoId -> folderId
+
+  async function accessToken() {
+    if (token && token.exp > Date.now() + 60_000) return token.value;
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: google.clientId,
+        client_secret: google.clientSecret,
+        refresh_token: google.refreshToken,
+        grant_type: 'refresh_token',
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(`Google token hiba (${res.status}): ${data.error || ''} ${data.error_description || ''}`);
+    }
+    token = { value: data.access_token, exp: Date.now() + data.expires_in * 1000 };
+    return token.value;
+  }
+
+  async function call(url, { method = 'GET', query, json, body, headers = {}, raw = false } = {}) {
+    const u = new URL(url);
+    for (const [k, v] of Object.entries(query || {})) u.searchParams.set(k, v);
+    const h = { authorization: `Bearer ${await accessToken()}`, ...headers };
+    let payload = body;
+    if (json !== undefined) {
+      h['content-type'] = 'application/json; charset=UTF-8';
+      payload = JSON.stringify(json);
+    }
+    const res = await fetch(u, { method, headers: h, body: payload });
+    if (raw) return res;
+    const text = await res.text();
+    if (!res.ok) {
+      const err = new Error(`Drive API hiba (${res.status}) ${method} ${u.pathname}: ${text.slice(0, 500)}`);
+      err.status = res.status;
+      throw err;
+    }
+    return text ? JSON.parse(text) : {};
+  }
+
+  async function listAll(qStr, fields, extra = {}) {
+    const files = [];
+    let pageToken;
+    do {
+      const data = await call(`${API}/files`, {
+        query: {
+          q: qStr,
+          fields: `nextPageToken, files(${fields})`,
+          pageSize: '1000',
+          spaces: 'drive',
+          ...extra,
+          ...(pageToken ? { pageToken } : {}),
+        },
+      });
+      files.push(...(data.files || []));
+      pageToken = data.nextPageToken;
+    } while (pageToken);
+    return files;
+  }
+
+  async function root() {
+    if (rootId) return rootId;
+    const found = await listAll(
+      `mimeType='${FOLDER}' and trashed=false and appProperties has { key='ekRoot' and value='1' }`,
+      'id'
+    );
+    if (found.length) {
+      rootId = found[0].id;
+    } else {
+      const created = await call(`${API}/files`, {
+        method: 'POST',
+        query: { fields: 'id' },
+        json: { name: google.rootFolderName, mimeType: FOLDER, appProperties: { ekRoot: '1' } },
+      });
+      rootId = created.id;
+    }
+    return rootId;
+  }
+
+  const EVENT_FIELDS = 'id, name, description, webViewLink, appProperties';
+
+  function folderToEvent(f) {
+    let settings = {};
+    try {
+      settings = JSON.parse(f.description || '{}');
+    } catch {
+      /* sérült leírás – alapértékek */
+    }
+    return {
+      id: f.appProperties.ekEvent,
+      title: f.name,
+      maxShots: settings.maxShots ?? 10,
+      visibility: settings.visibility ?? 'organizer',
+      active: settings.active ?? true,
+      askName: settings.askName ?? false,
+      createdAt: settings.createdAt ?? '',
+      storageUrl: f.webViewLink,
+    };
+  }
+
+  function settingsOf(event) {
+    const s = {};
+    for (const k of SETTINGS_KEYS) s[k] = event[k];
+    return JSON.stringify(s);
+  }
+
+  async function findEventFolder(id) {
+    const files = await listAll(
+      `mimeType='${FOLDER}' and trashed=false and appProperties has { key='ekEvent' and value='${q(id)}' }`,
+      EVENT_FIELDS
+    );
+    if (!files.length) return null;
+    folderCache.set(id, files[0].id);
+    return files[0];
+  }
+
+  async function folderId(eventId) {
+    if (folderCache.has(eventId)) return folderCache.get(eventId);
+    const f = await findEventFolder(eventId);
+    if (!f) throw new Error('event folder not found');
+    return f.id;
+  }
+
+  return {
+    kind: 'gdrive',
+
+    async listEvents() {
+      const rid = await root();
+      const files = await listAll(
+        `'${q(rid)}' in parents and mimeType='${FOLDER}' and trashed=false`,
+        EVENT_FIELDS
+      );
+      return files
+        .filter((f) => f.appProperties && f.appProperties.ekEvent)
+        .map(folderToEvent)
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    },
+
+    async getEvent(id) {
+      const f = await findEventFolder(id);
+      return f ? folderToEvent(f) : null;
+    },
+
+    async createEvent(event) {
+      const rid = await root();
+      const f = await call(`${API}/files`, {
+        method: 'POST',
+        query: { fields: EVENT_FIELDS },
+        json: {
+          name: event.title,
+          mimeType: FOLDER,
+          parents: [rid],
+          description: settingsOf(event),
+          appProperties: { ekEvent: event.id },
+        },
+      });
+      folderCache.set(event.id, f.id);
+      return folderToEvent(f);
+    },
+
+    async updateEvent(id, patch) {
+      const current = await this.getEvent(id);
+      if (!current) throw new Error('not found');
+      const next = { ...current, ...patch, id };
+      const f = await call(`${API}/files/${encodeURIComponent(await folderId(id))}`, {
+        method: 'PATCH',
+        query: { fields: EVENT_FIELDS },
+        json: { name: next.title, description: settingsOf(next) },
+      });
+      return folderToEvent(f);
+    },
+
+    async countPhotosByDevice(eventId, deviceId) {
+      const fid = await folderId(eventId);
+      const files = await listAll(
+        `'${q(fid)}' in parents and trashed=false and appProperties has { key='ekDevice' and value='${q(deviceId)}' }`,
+        'id'
+      );
+      return files.length;
+    },
+
+    async hasPhoto(eventId, clientId) {
+      const fid = await folderId(eventId);
+      const files = await listAll(
+        `'${q(fid)}' in parents and trashed=false and appProperties has { key='ekClient' and value='${q(clientId)}' }`,
+        'id'
+      );
+      return files.length > 0;
+    },
+
+    async addPhoto(eventId, photo) {
+      const fid = await folderId(eventId);
+      const boundary = `ek${crypto.randomBytes(12).toString('hex')}`;
+      const meta = {
+        name: photo.fileName,
+        parents: [fid],
+        mimeType: photo.mime,
+        description: photo.guestName ? `Készítette: ${photo.guestName}` : '',
+        appProperties: { ekDevice: photo.deviceId, ekClient: photo.clientId },
+      };
+      const body = Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
+            `--${boundary}\r\nContent-Type: ${photo.mime}\r\n\r\n`
+        ),
+        photo.buffer,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+      const f = await call(`${UPLOAD}/files`, {
+        method: 'POST',
+        query: { uploadType: 'multipart', fields: 'id' },
+        headers: { 'content-type': `multipart/related; boundary=${boundary}` },
+        body,
+      });
+      photoParent.set(f.id, fid);
+      return { id: f.id };
+    },
+
+    async listPhotos(eventId) {
+      const fid = await folderId(eventId);
+      const files = await listAll(
+        `'${q(fid)}' in parents and trashed=false and mimeType contains 'image/'`,
+        'id, name, description, createdTime',
+        { orderBy: 'createdTime' }
+      );
+      for (const f of files) photoParent.set(f.id, fid);
+      return files.map((f) => ({
+        id: f.id,
+        name: f.name,
+        guestName: (f.description || '').replace(/^Készítette: /, ''),
+        createdAt: f.createdTime,
+      }));
+    },
+
+    async getPhoto(eventId, photoId) {
+      const fid = await folderId(eventId);
+      // Ellenőrizzük, hogy a kép tényleg ehhez az eseményhez tartozik
+      if (photoParent.get(photoId) !== fid) {
+        let meta;
+        try {
+          meta = await call(`${API}/files/${encodeURIComponent(photoId)}`, {
+            query: { fields: 'id, parents, trashed' },
+          });
+        } catch (err) {
+          if (err.status === 404) return null;
+          throw err;
+        }
+        if (meta.trashed || !(meta.parents || []).includes(fid)) return null;
+        photoParent.set(photoId, fid);
+      }
+      const res = await call(`${API}/files/${encodeURIComponent(photoId)}`, {
+        query: { alt: 'media' },
+        raw: true,
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`Drive letöltési hiba (${res.status})`);
+      return {
+        stream: Readable.fromWeb(res.body),
+        mime: res.headers.get('content-type') || 'image/jpeg',
+      };
+    },
+  };
+}
+
+module.exports = { create };

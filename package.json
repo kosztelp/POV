@@ -1,0 +1,21 @@
+{
+  "name": "esemenykamera",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QR-kóddal megnyitható közös eseménykamera, Google Drive-ba mentéssel",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "google-auth": "node scripts/google-auth.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
+    "qrcode": "^1.5.4"
+  }
+}

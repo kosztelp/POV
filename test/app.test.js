@@ -1,0 +1,146 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+process.env.ADMIN_PASSWORD = 'teszt-jelszo';
+process.env.SESSION_SECRET = 'teszt-titok';
+
+const { createApp, detectImage } = require('../src/app');
+const local = require('../src/storage/local');
+
+// Minimális érvényes fejléc: JPEG "magic bytes" + kitöltés
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
+const DEVICE = 'device-aaaaaaaa';
+
+let base;
+let server;
+let cookie;
+let tmp;
+
+test.before(async () => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ek-test-'));
+  const app = createApp(local.create(tmp));
+  await new Promise((r) => (server = app.listen(0, '127.0.0.1', r)));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+test.after(() => {
+  server.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+function upload(eventId, { device = DEVICE, clientId, body = JPEG, name = '' } = {}) {
+  const form = new FormData();
+  form.append('device', device);
+  form.append('clientId', clientId);
+  form.append('name', name);
+  form.append('takenAt', String(Date.now()));
+  form.append('photo', new Blob([body], { type: 'image/jpeg' }), 'photo.jpg');
+  return fetch(`${base}/api/events/${eventId}/photos`, { method: 'POST', body: form });
+}
+
+const admin = (p, opts = {}) =>
+  fetch(`${base}${p}`, {
+    ...opts,
+    headers: { cookie, 'content-type': 'application/json', ...(opts.headers || {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+
+test('felismeri a képformátumokat', () => {
+  assert.equal(detectImage(JPEG).mime, 'image/jpeg');
+  assert.equal(detectImage(Buffer.from('hello world, not an image')), null);
+});
+
+test('rossz jelszóval nem lehet belépni', async () => {
+  const res = await fetch(`${base}/api/admin/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ password: 'rossz' }),
+  });
+  assert.equal(res.status, 401);
+  assert.equal((await fetch(`${base}/api/admin/events`)).status, 401);
+});
+
+test('teljes folyamat: esemény, 10 kép limit, láthatóság, lezárás', async () => {
+  const login = await fetch(`${base}/api/admin/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ password: 'teszt-jelszo' }),
+  });
+  assert.equal(login.status, 200);
+  cookie = login.headers.get('set-cookie').split(';')[0];
+
+  // Esemény létrehozása
+  const created = await admin('/api/admin/events', {
+    method: 'POST',
+    body: { title: 'Anna & Péter esküvője', maxShots: 10, visibility: 'organizer' },
+  });
+  assert.equal(created.status, 201);
+  const ev = await created.json();
+  assert.match(ev.id, /^[A-Za-z0-9_-]{8}$/);
+  assert.equal(ev.url, `${base}/e/${ev.id}`);
+
+  // Vendég lekéri
+  let info = await (await fetch(`${base}/api/events/${ev.id}?device=${DEVICE}`)).json();
+  assert.equal(info.remaining, 10);
+  assert.equal(info.canViewGallery, false);
+
+  // 10 kép feltöltése
+  for (let i = 0; i < 10; i++) {
+    const res = await upload(ev.id, { clientId: `client-${i}-xxxx`, name: 'Kati' });
+    assert.equal(res.status, 201, `kép #${i}`);
+    assert.equal((await res.json()).remaining, 9 - i);
+  }
+  // Ugyanaz a kép újra (pl. megszakadt válasz) – nem számít bele, nem hiba
+  const dup = await upload(ev.id, { clientId: 'client-3-xxxx' });
+  assert.equal(dup.status, 200);
+  // 11. kép – elutasítva
+  const over = await upload(ev.id, { clientId: 'client-10-xxxx' });
+  assert.equal(over.status, 409);
+  assert.equal((await over.json()).error, 'limit');
+
+  // Másik eszköz még fotózhat
+  assert.equal((await upload(ev.id, { device: 'device-bbbbbbbb', clientId: 'other-1-xxxx' })).status, 201);
+
+  // Nem kép
+  const bad = await upload(ev.id, { device: 'device-cccccccc', clientId: 'bad-1-xxxx', body: Buffer.from('nem kép, csak szöveg') });
+  assert.equal(bad.status, 415);
+
+  // Csak szervező: vendég nem látja, admin igen
+  assert.equal((await fetch(`${base}/api/events/${ev.id}/photos`)).status, 403);
+  const adminList = await (await admin(`/api/events/${ev.id}/photos`)).json();
+  assert.equal(adminList.photos.length, 11);
+  assert.equal(adminList.photos.at(-1).guestName, 'Kati');
+  assert.equal((await admin(`/api/admin/events/${ev.id}`).then((r) => r.json())).photoCount, 11);
+
+  // Láthatóság átállítása: vendégek is
+  const patched = await admin(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { visibility: 'guests' } });
+  assert.equal(patched.status, 200);
+  const guestList = await (await fetch(`${base}/api/events/${ev.id}/photos`)).json();
+  assert.equal(guestList.photos.length, 11);
+  const img = await fetch(`${base}/api/events/${ev.id}/photos/${guestList.photos[0].id}`);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers.get('content-type'), 'image/jpeg');
+  assert.deepEqual(Buffer.from(await img.arrayBuffer()), JPEG);
+
+  // Lezárás után nem lehet feltölteni
+  await admin(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { active: false } });
+  assert.equal((await upload(ev.id, { device: 'device-dddddddd', clientId: 'late-1-xxxx' })).status, 403);
+
+  // QR-kód
+  const qr = await admin(`/api/admin/events/${ev.id}/qr.svg`);
+  assert.equal(qr.status, 200);
+  assert.match(await qr.text(), /<svg/);
+
+  // Ismeretlen esemény
+  assert.equal((await fetch(`${base}/api/events/nincsilyen`)).status, 404);
+});
+
+test('hibás beállítások elutasítása', async () => {
+  const res = await admin('/api/admin/events', { method: 'POST', body: { title: '', maxShots: 0 } });
+  assert.equal(res.status, 400);
+});

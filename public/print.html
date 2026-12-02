@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nyomtatható kártya</title>
+  <style>
+    body { font-family: Georgia, "Times New Roman", serif; margin: 0; background: #eee; color: #222; }
+    .sheet { width: 148mm; min-height: 200mm; margin: 10mm auto; background: #fff; padding: 16mm 14mm;
+             text-align: center; box-shadow: 0 2px 12px #0002; }
+    h1 { font-size: 26pt; margin: 0 0 4mm; font-weight: normal; }
+    .lead { font-size: 13pt; margin: 0 0 8mm; }
+    .qr { width: 95mm; height: 95mm; margin: 0 auto; }
+    .qr svg { width: 100%; height: 100%; }
+    ol { text-align: left; display: inline-block; font-size: 12pt; line-height: 1.7; margin: 8mm 0 0; }
+    .noprint { text-align: center; margin: 10px; font-family: system-ui, sans-serif; }
+    @media print {
+      body { background: #fff; }
+      .sheet { margin: 0 auto; box-shadow: none; }
+      .noprint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="noprint"><button onclick="print()">Nyomtatás</button></div>
+  <div class="sheet">
+    <h1 id="title"></h1>
+    <p class="lead">Örökítsd meg a napot a te szemszögedből!</p>
+    <div class="qr" id="qr"></div>
+    <ol>
+      <li>Olvasd be a QR-kódot a telefonod kamerájával</li>
+      <li>Engedélyezd a kamerát</li>
+      <li id="shots"></li>
+    </ol>
+  </div>
+  <script>
+    (async () => {
+      const id = location.pathname.split('/').pop();
+      const res = await fetch(`/api/admin/events/${id}`);
+      if (!res.ok) {
+        document.querySelector('.sheet').textContent = res.status === 401
+          ? 'Ehhez be kell lépned a szervezői felületen.' : 'Nincs ilyen esemény.';
+        return;
+      }
+      const ev = await res.json();
+      document.getElementById('title').textContent = ev.title;
+      document.getElementById('shots').textContent = `Készíts legfeljebb ${ev.maxShots} fotót – válogasd meg, mit örökítesz meg!`;
+      document.getElementById('qr').innerHTML = await (await fetch(`/api/admin/events/${id}/qr.svg`)).text();
+    })();
+  </script>
+</body>
+</html>

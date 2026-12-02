@@ -1,0 +1,181 @@
+'use strict';
+
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  function h(tag, attrs = {}, ...children) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === false || v == null) continue;
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'class') el.className = v;
+      else if (v === true) el.setAttribute(k, '');
+      else el.setAttribute(k, v);
+    }
+    for (const c of children.flat()) if (c != null) el.append(c);
+    return el;
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(path, {
+      ...opts,
+      headers: opts.body ? { 'content-type': 'application/json' } : {},
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && path !== '/api/admin/login') showLogin();
+    if (!res.ok) throw Object.assign(new Error(data.error || res.statusText), { status: res.status, data });
+    return data;
+  }
+
+  function showLogin() {
+    $('loginForm').classList.remove('hidden');
+    $('dash').classList.add('hidden');
+    $('logout').classList.add('hidden');
+  }
+
+  async function showDash() {
+    $('loginForm').classList.add('hidden');
+    $('dash').classList.remove('hidden');
+    $('logout').classList.remove('hidden');
+    await loadEvents();
+  }
+
+  const STORAGE_LABEL = {
+    gdrive: 'A képek a Google Drive-odra mentődnek („Eseménykamera” mappa).',
+    local: 'A képek a szerver saját lemezére mentődnek (helyi/teszt mód).',
+  };
+
+  async function loadEvents() {
+    const box = $('events');
+    box.replaceChildren(h('p', { class: 'muted' }, 'Események betöltése…'));
+    try {
+      const { events } = await api('/api/admin/events');
+      box.replaceChildren(
+        ...(events.length ? events.map(eventCard) : [h('p', { class: 'muted' }, 'Még nincs esemény.')])
+      );
+    } catch (err) {
+      box.replaceChildren(h('p', { class: 'error' }, `Nem sikerült betölteni az eseményeket: ${err.message}`));
+    }
+  }
+
+  function eventCard(ev) {
+    const qr = h('div', { class: 'qr' });
+    fetch(`/api/admin/events/${ev.id}/qr.svg`).then((r) => r.text()).then((svg) => {
+      // a QR-kódot a saját szerverünk generálja, csak <svg>-t tartalmaz
+      qr.innerHTML = svg;
+    });
+
+    const count = h('span', { class: 'muted' }, '');
+    api(`/api/admin/events/${ev.id}`).then((d) => { count.textContent = `${d.photoCount} kép feltöltve`; }).catch(() => {});
+
+    const form = h('form', { class: 'form-grid' },
+      h('div', {}, h('label', {}, 'Név'), h('input', { name: 'title', value: ev.title, maxlength: 80, required: true })),
+      h('div', {}, h('label', {}, 'Képek / vendég'), h('input', { name: 'maxShots', type: 'number', min: 1, max: 100, value: ev.maxShots })),
+      h('div', {}, h('label', {}, 'Láthatóság'),
+        h('select', { name: 'visibility' },
+          h('option', { value: 'organizer', selected: ev.visibility === 'organizer' }, 'Csak a szervező'),
+          h('option', { value: 'guests', selected: ev.visibility === 'guests' }, 'A vendégek is'))),
+      h('div', {},
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'active', checked: ev.active }), 'Fotózás nyitva'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'askName', checked: ev.askName }), 'Név bekérése')),
+    );
+    const saveMsg = h('span', { class: 'muted' });
+    const save = async () => {
+      const f = new FormData(form);
+      saveMsg.textContent = 'Mentés…';
+      try {
+        await api(`/api/admin/events/${ev.id}`, {
+          method: 'PATCH',
+          body: {
+            title: f.get('title'),
+            maxShots: Number(f.get('maxShots')),
+            visibility: f.get('visibility'),
+            active: f.get('active') === 'on',
+            askName: f.get('askName') === 'on',
+          },
+        });
+        saveMsg.textContent = 'Mentve ✓';
+        loadEvents();
+      } catch (err) {
+        saveMsg.textContent = `Hiba: ${err.message}`;
+      }
+    };
+
+    return h('div', { class: 'card' },
+      h('div', { class: 'event-head' },
+        h('div', {},
+          h('h2', {}, ev.title, ' ', h('span', { class: ev.active ? 'badge' : 'badge off' }, ev.active ? 'nyitva' : 'lezárva')),
+          h('p', { class: 'muted' },
+            `${ev.maxShots} kép / vendég · `,
+            ev.visibility === 'guests' ? 'a vendégek is látják' : 'csak te látod', ' · ', count),
+          h('p', {}, h('code', { class: 'link' }, ev.url)),
+          h('div', { class: 'row' },
+            h('button', { type: 'button', class: 'secondary', onclick: () => navigator.clipboard.writeText(ev.url) }, 'Link másolása'),
+            h('a', { class: 'btn secondary', href: ev.url, target: '_blank' }, 'Kamera'),
+            h('a', { class: 'btn secondary', href: `/e/${ev.id}/galeria`, target: '_blank' }, 'Galéria'),
+            ev.storageUrl ? h('a', { class: 'btn secondary', href: ev.storageUrl, target: '_blank', rel: 'noopener' }, 'Drive mappa') : null,
+          ),
+          h('div', { class: 'row', style: 'margin-top:10px' },
+            h('a', { class: 'btn', href: `/admin/nyomtatas/${ev.id}`, target: '_blank' }, 'Nyomtatható kártya'),
+            h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/qr.png` }, 'QR letöltése (PNG)'),
+          ),
+        ),
+        qr,
+      ),
+      h('details', { style: 'margin-top:12px' },
+        h('summary', {}, 'Beállítások módosítása'),
+        form,
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { type: 'button', onclick: save }, 'Mentés'), saveMsg),
+      ),
+    );
+  }
+
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('loginError').textContent = '';
+    try {
+      await api('/api/admin/login', { method: 'POST', body: { password: $('password').value } });
+      $('password').value = '';
+      init();
+    } catch (err) {
+      $('loginError').textContent =
+        err.message === 'no_admin_password' ? 'A szerveren nincs beállítva ADMIN_PASSWORD.' : 'Hibás jelszó.';
+    }
+  });
+
+  $('logout').addEventListener('click', async () => {
+    await api('/api/admin/logout', { method: 'POST' });
+    showLogin();
+  });
+
+  $('createForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    $('createError').textContent = '';
+    try {
+      await api('/api/admin/events', {
+        method: 'POST',
+        body: {
+          title: f.get('title'),
+          maxShots: Number(f.get('maxShots')),
+          visibility: f.get('visibility'),
+          askName: f.get('askName') === 'on',
+        },
+      });
+      e.target.reset();
+      loadEvents();
+    } catch (err) {
+      $('createError').textContent = err.data && err.data.error ? err.data.error : `Hiba: ${err.message}`;
+    }
+  });
+
+  async function init() {
+    const me = await api('/api/admin/me');
+    $('storageInfo').textContent = STORAGE_LABEL[me.storage] || '';
+    if (me.admin) showDash();
+    else showLogin();
+  }
+
+  init();
+})();

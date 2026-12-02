@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Szervezői felület</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="page" style="max-width:820px">
+    <div class="row" style="justify-content:space-between">
+      <h1>Szervezői felület</h1>
+      <button class="secondary hidden" id="logout">Kilépés</button>
+    </div>
+
+    <form class="card hidden" id="loginForm">
+      <h2>Belépés</h2>
+      <label for="password">Jelszó</label>
+      <input type="password" id="password" autocomplete="current-password" required>
+      <p class="error" id="loginError"></p>
+      <button type="submit">Belépés</button>
+    </form>
+
+    <section class="hidden" id="dash">
+      <p class="muted" id="storageInfo"></p>
+
+      <form class="card" id="createForm">
+        <h2>Új esemény</h2>
+        <div class="form-grid">
+          <div>
+            <label for="c_title">Esemény neve</label>
+            <input id="c_title" name="title" maxlength="80" placeholder="pl. Anna & Péter esküvője" required>
+          </div>
+          <div>
+            <label for="c_max">Képek száma vendégenként</label>
+            <input id="c_max" name="maxShots" type="number" min="1" max="100" value="10" required>
+          </div>
+          <div>
+            <label for="c_vis">Ki láthatja a képeket?</label>
+            <select id="c_vis" name="visibility">
+              <option value="organizer">Csak a szervező</option>
+              <option value="guests">A vendégek is (közös galéria)</option>
+            </select>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" name="askName"> Kérje be a vendég nevét</label>
+        <p class="error" id="createError"></p>
+        <button type="submit">Létrehozás</button>
+      </form>
+
+      <div id="events"></div>
+    </section>
+  </main>
+  <script src="/static/admin.js"></script>
+</body>
+</html>
