@@ -26,10 +26,18 @@ const SETTINGS_KEYS = ['maxShots', 'visibility', 'active', 'askName', 'createdAt
 const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
 function create(google) {
-  if (!google.clientId || !google.clientSecret || !google.refreshToken) {
+  const missing = [
+    ['GOOGLE_CLIENT_ID', google.clientId],
+    ['GOOGLE_CLIENT_SECRET', google.clientSecret],
+    ['GOOGLE_REFRESH_TOKEN', google.refreshToken],
+  ]
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  if (missing.length) {
     throw new Error(
-      'Google Drive tárhelyhez kell: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN ' +
-        '(a refresh tokent az `npm run google-auth` paranccsal kapod meg).'
+      `Google Drive tárhelyhez hiányzik a .env fájlból: ${missing.join(', ')}. ` +
+        'Ellenőrizd, hogy minden sor csak egyszer szerepel-e (egy későbbi üres sor felülírja a korábbit). ' +
+        'A refresh tokent az `npm run google-auth` paranccsal kapod meg.'
     );
   }
 
