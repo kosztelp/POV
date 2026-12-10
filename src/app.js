@@ -293,7 +293,9 @@ function createApp(storage) {
       return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: err.code });
     }
     console.error(err);
-    if (!res.headersSent) res.status(500).json({ error: 'server_error' });
+    if (res.headersSent) return;
+    if (err.code === 'google_auth_expired') return res.status(503).json({ error: 'google_auth_expired' });
+    res.status(500).json({ error: 'server_error' });
   });
 
   return app;

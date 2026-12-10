@@ -139,3 +139,28 @@ test('Google Drive adapter – hamis Drive-val', async () => {
     global.fetch = realFetch;
   }
 });
+
+test('lejárt Google-token: érthető hibakód a felületnek', async () => {
+  const { createApp } = require('../src/app');
+  const realFetch = global.fetch;
+  const app = createApp(gdrive.create({ clientId: 'c', clientSecret: 's', refreshToken: 'lejart', rootFolderName: 'X' }));
+  const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  global.fetch = async (url, opts) => {
+    if (String(url).startsWith('https://oauth2.googleapis.com')) {
+      return new Response(JSON.stringify({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }), { status: 400 });
+    }
+    return realFetch(url, opts);
+  };
+  const origErr = console.error;
+  console.error = () => {};
+  try {
+    const res = await realFetch(`${base}/api/events/abcdefgh`);
+    assert.equal(res.status, 503);
+    assert.equal((await res.json()).error, 'google_auth_expired');
+  } finally {
+    console.error = origErr;
+    global.fetch = realFetch;
+    server.close();
+  }
+});

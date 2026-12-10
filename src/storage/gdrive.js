@@ -60,7 +60,14 @@ function create(google) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(`Google token hiba (${res.status}): ${data.error || ''} ${data.error_description || ''}`);
+      const err = new Error(`Google token hiba (${res.status}): ${data.error || ''} ${data.error_description || ''}`);
+      if (data.error === 'invalid_grant') {
+        // Lejárt vagy visszavont refresh token (Testing módban 7 nap után lejár)
+        err.code = 'google_auth_expired';
+        err.message +=
+          '\n  → A Google-bejelentkezés lejárt. Futtasd: npm run google-auth, és az új GOOGLE_REFRESH_TOKEN-t írd be a .env-be.';
+      }
+      throw err;
     }
     token = { value: data.access_token, exp: Date.now() + data.expires_in * 1000 };
     return token.value;

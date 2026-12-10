@@ -28,6 +28,15 @@
     return data;
   }
 
+  function errorText(err, prefix) {
+    if (err.message === 'google_auth_expired') {
+      return `${prefix}: lejárt a Google-bejelentkezés (Testing módban 7 naponta lejár). ` +
+        'Állítsd le az appot, futtasd a pov mappában: npm run google-auth, az új GOOGLE_REFRESH_TOKEN sort ' +
+        'írd be a .env-be a régi helyére, majd indítsd újra az appot.';
+    }
+    return `${prefix}: ${err.message}`;
+  }
+
   function showLogin() {
     $('loginForm').classList.remove('hidden');
     $('dash').classList.add('hidden');
@@ -55,7 +64,7 @@
         ...(events.length ? events.map(eventCard) : [h('p', { class: 'muted' }, 'Még nincs esemény.')])
       );
     } catch (err) {
-      box.replaceChildren(h('p', { class: 'error' }, `Nem sikerült betölteni az eseményeket: ${err.message}`));
+      box.replaceChildren(h('p', { class: 'error' }, errorText(err, 'Nem sikerült betölteni az eseményeket')));
     }
   }
 
@@ -207,7 +216,9 @@
       e.target.reset();
       loadEvents();
     } catch (err) {
-      $('createError').textContent = err.data && err.data.error ? err.data.error : `Hiba: ${err.message}`;
+      $('createError').textContent = err.message === 'google_auth_expired'
+        ? errorText(err, 'Nem sikerült létrehozni')
+        : err.data && err.data.error ? err.data.error : `Hiba: ${err.message}`;
     }
   });
 
