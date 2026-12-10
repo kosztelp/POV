@@ -123,6 +123,25 @@ function startApp(url) {
   });
 }
 
+// A quick tunnel címe a regisztráció után még néhány másodpercig nem feloldható (DNS).
+// Ha a böngésző túl korán nyitja meg, a hibát megjegyzi – ezért megvárjuk, amíg tényleg elérhető.
+async function waitUntilReachable(url, timeoutMs = 90_000) {
+  const until = Date.now() + timeoutMs;
+  let tries = 0;
+  while (Date.now() < until && !stopping) {
+    tries++;
+    try {
+      const res = await fetch(`${url}/api/app`, { signal: AbortSignal.timeout(5000) });
+      if (res.ok) return true;
+    } catch {
+      /* még nem érhető el */
+    }
+    if (tries === 3) log('A cím még nem érhető el, várakozás (ez akár egy percig is tarthat)…');
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return false;
+}
+
 function openBrowser(url) {
   const [cmd, args] = isWin
     ? ['cmd', ['/c', 'start', '""', url]]
@@ -143,8 +162,13 @@ function openBrowser(url) {
     const url = await startTunnel();
     startApp(url);
     const line = '='.repeat(64);
-    console.log(`\n${line}\n  Az app elérhető:   ${url}\n  Szervezői felület: ${url}/admin\n\n  Leállítás: zárd be ezt az ablakot, vagy nyomj Ctrl+C-t.\n${line}\n`);
-    if (!process.env.EK_NO_BROWSER) setTimeout(() => openBrowser(`${url}/admin`), 3000);
+    console.log(`\n${line}\n  Az app címe:       ${url}\n  Szervezői felület: ${url}/admin\n\n  Leállítás: zárd be ezt az ablakot, vagy nyomj Ctrl+C-t.\n${line}\n`);
+    if (await waitUntilReachable(url)) {
+      log('A cím elérhető.');
+      if (!process.env.EK_NO_BROWSER) openBrowser(`${url}/admin`);
+    } else if (!stopping) {
+      log('A cím 90 másodperc alatt sem lett elérhető. Próbáld megnyitni kézzel a fenti címet, vagy indítsd újra.');
+    }
   } catch (err) {
     console.error(`\n[indító] HIBA: ${err.message}\n`);
     stopAll(1);
