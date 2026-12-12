@@ -27,6 +27,20 @@ function normalizeCode(s) {
 }
 const CODE_RE = /^[A-Z0-9]{4,12}$/;
 
+// E-mail bekérés: off = nem kéri, optional = üresen hagyható, required = kötelező
+const ASK_EMAIL = ['off', 'optional', 'required'];
+const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
+function cleanEmail(s) {
+  return String(s || '').trim().toLowerCase().slice(0, 254);
+}
+
+// CSV mező (Excel-barát): idézőjelek duplázása, képletként értelmezhető kezdés semlegesítése
+function csvCell(v) {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
 function newEventId() {
   return crypto.randomBytes(6).toString('base64url'); // 8 karakter, nem kitalálható
 }
@@ -61,7 +75,7 @@ function stamp(d = new Date()) {
 
 function publicEvent(ev) {
   const { id, title, maxShots, visibility, active, askName, code } = ev;
-  return { id, title, maxShots, visibility, active, askName, code: code || '' };
+  return { id, title, maxShots, visibility, active, askName, askEmail: ev.askEmail || 'off', code: code || '' };
 }
 
 function validateSettings(body, { partial }) {
@@ -89,6 +103,11 @@ function validateSettings(body, { partial }) {
   }
   if (body.active !== undefined || !partial) out.active = body.active === undefined ? true : !!body.active;
   if (body.askName !== undefined || !partial) out.askName = !!body.askName;
+  if (body.askEmail !== undefined || !partial) {
+    const v = body.askEmail ?? 'off';
+    if (!ASK_EMAIL.includes(v)) errors.push('Érvénytelen e-mail beállítás.');
+    out.askEmail = v;
+  }
   return { out, errors };
 }
 
@@ -247,6 +266,36 @@ function createApp(storage) {
     return ev.visibility === 'guests' || auth.isAdmin(req);
   }
 
+  // Vendég adatai (név, e-mail) – eszközönként egy bejegyzés, felülírható
+  app.post('/api/events/:id/guest', express.json({ limit: '4kb' }), async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    const body = req.body || {};
+    const device = String(body.device || '');
+    if (!ID_RE.test(device)) return res.status(400).json({ error: 'bad_request' });
+    const name = cleanName(body.name);
+    const email = cleanEmail(body.email);
+    if (email && !EMAIL_RE.test(email)) return res.status(400).json({ error: 'bad_email' });
+    if ((ev.askEmail || 'off') === 'required' && !email) return res.status(400).json({ error: 'email_required' });
+    if (!name && !email) return res.json({ ok: true });
+
+    await withLock(`guests:${ev.id}`, async () => {
+      const guests = await storage.getGuests(ev.id);
+      const now = new Date().toISOString();
+      const existing = guests.find((g) => g.device === device);
+      if (existing) {
+        existing.name = name || existing.name;
+        existing.email = email || existing.email;
+        existing.updatedAt = now;
+      } else {
+        if (guests.length >= 5000) return;
+        guests.push({ device, name, email, createdAt: now, updatedAt: now });
+      }
+      await storage.saveGuests(ev.id, guests);
+    });
+    res.json({ ok: true });
+  });
+
   app.get('/api/events/:id/photos', async (req, res) => {
     const ev = await loadEvent(req, res);
     if (!ev) return;
@@ -325,6 +374,40 @@ function createApp(storage) {
     }
     const next = await storage.updateEvent(ev.id, out);
     res.json({ ...next, url: eventUrl(req, ev.id) });
+  });
+
+  // Vendéglista (név, e-mail, képek száma) – az admin felületnek és a CSV-exportnak
+  async function guestRows(ev) {
+    const [guests, photos] = await Promise.all([storage.getGuests(ev.id), storage.listPhotos(ev.id)]);
+    const counts = new Map();
+    for (const p of photos) if (p.deviceId) counts.set(p.deviceId, (counts.get(p.deviceId) || 0) + 1);
+    return guests
+      .map((g) => ({ name: g.name || '', email: g.email || '', photos: counts.get(g.device) || 0, createdAt: g.createdAt }))
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  }
+
+  app.get('/api/admin/events/:id/guests', auth.requireAdmin, async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    const rows = await guestRows(ev);
+    const emails = [...new Set(rows.map((r) => r.email).filter(Boolean))];
+    res.json({ guests: rows, emails });
+  });
+
+  app.get('/api/admin/events/:id/guests.csv', auth.requireAdmin, async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    const rows = await guestRows(ev);
+    const lines = [['Név', 'E-mail', 'Képek száma', 'Első belépés'].map(csvCell).join(';')];
+    for (const r of rows) {
+      const when = r.createdAt ? new Date(r.createdAt).toLocaleString('hu-HU', { timeZone: 'Europe/Budapest' }) : '';
+      lines.push([r.name, r.email, r.photos, when].map(csvCell).join(';'));
+    }
+    const safe = ev.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'esemeny';
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="vendegek-${safe}.csv"`);
+    // BOM: így az Excel helyesen mutatja az ékezeteket
+    res.send('\uFEFF' + lines.join('\r\n') + '\r\n');
   });
 
   app.delete('/api/admin/events/:id', auth.requireAdmin, async (req, res) => {

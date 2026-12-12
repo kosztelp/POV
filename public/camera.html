@@ -26,13 +26,26 @@
     </div>
   </div>
 
-  <!-- Név bekérése -->
+  <!-- Vendég adatai: név és/vagy e-mail (az esemény beállításától függően) -->
   <div class="overlay hidden" id="nameBox">
-    <form class="box" id="nameForm">
+    <form class="box" id="nameForm" novalidate>
       <h2 id="nameTitle">Szia!</h2>
-      <p>Írd be a neved, hogy tudjuk, ki készítette a képeket.</p>
-      <input id="nameInput" maxlength="40" autocomplete="given-name" placeholder="Neved" required>
-      <div class="actions"><button type="submit">Indulhat a fotózás</button></div>
+      <div id="nameRow">
+        <p>Írd be a neved, hogy tudjuk, ki készítette a képeket.</p>
+        <input id="nameInput" maxlength="40" autocomplete="name" placeholder="Neved">
+      </div>
+      <div id="emailRow">
+        <label for="emailInput" class="field-label">E-mail címed<span id="emailOptional"> (nem kötelező)</span></label>
+        <input id="emailInput" type="email" maxlength="254" autocomplete="email" inputmode="email" placeholder="pelda@gmail.com">
+        <p class="note">📩 Az esemény után <b>e-mailben küldjük el a képeket</b>.
+          <span id="emailEmptyNote">Ha üresen hagyod, nem kapod meg őket.</span></p>
+      </div>
+      <p class="error" id="detailsError"></p>
+      <div class="actions">
+        <button type="submit" id="detailsSubmit">Indulhat a fotózás</button>
+        <button type="button" class="secondary hidden" id="skipEmail">Folytatás e-mail nélkül</button>
+      </div>
+      <p class="note small">Az adataidat csak erre használjuk. <a href="/adatvedelem" target="_blank">Adatvédelem</a></p>
     </form>
   </div>
 

@@ -32,6 +32,7 @@
   let started = false;
   let closed = false;
   let guestName = store.get('ek-name') || '';
+  let guestEmail = store.get('ek-email') || '';
 
   const video = $('video');
 
@@ -281,12 +282,85 @@
     if (pending) pump();
     if (remaining() <= 0) return render();
 
-    if (ev.askName && !guestName) {
-      $('nameTitle').textContent = ev.title;
-      show('nameBox');
-      $('nameInput').focus();
-      return;
+    syncGuest();
+    if (needsDetails()) return showDetails();
+    showStart();
+  }
+
+  // ---------- Vendég adatai (név, e-mail) ----------
+  const askEmail = () => (ev && ev.askEmail) || 'off';
+  const emailDoneKey = () => `ek-email-done-${eventId}`;
+  const guestSentKey = () => `ek-guest-sent-${eventId}`;
+  const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
+
+  function needsDetails() {
+    if (ev.askName && !guestName) return true;
+    if (askEmail() === 'required' && !guestEmail) return true;
+    if (askEmail() === 'optional' && !store.get(emailDoneKey())) return true;
+    return false;
+  }
+
+  function showDetails() {
+    $('nameTitle').textContent = ev.title;
+    $('nameRow').classList.toggle('hidden', !ev.askName);
+    $('emailRow').classList.toggle('hidden', askEmail() === 'off');
+    $('emailOptional').classList.toggle('hidden', askEmail() !== 'optional');
+    $('emailEmptyNote').classList.toggle('hidden', askEmail() !== 'optional');
+    $('nameInput').value = guestName;
+    $('emailInput').value = guestEmail;
+    $('skipEmail').classList.add('hidden');
+    $('detailsError').textContent = '';
+    show('nameBox');
+    (ev.askName && !guestName ? $('nameInput') : $('emailInput')).focus();
+  }
+
+  // A vendég adatait elküldjük a szervezőnek (újrapróbálja a következő megnyitáskor, ha nem sikerült)
+  async function syncGuest() {
+    const data = JSON.stringify({ name: guestName, email: ev.askEmail && ev.askEmail !== 'off' ? guestEmail : '' });
+    if ((!guestName && !guestEmail) || store.get(guestSentKey()) === data) return;
+    try {
+      const res = await fetch(`/api/events/${eventId}/guest`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ device: deviceId, ...JSON.parse(data) }),
+      });
+      if (res.ok) store.set(guestSentKey(), data);
+    } catch {
+      /* később újrapróbáljuk */
     }
+  }
+
+  function submitDetails(skipEmail = false) {
+    const name = $('nameInput').value.trim().slice(0, 40);
+    const email = $('emailInput').value.trim().toLowerCase();
+    const err = $('detailsError');
+    err.textContent = '';
+    if (ev.askName && !name) {
+      err.textContent = 'Kérjük, írd be a neved.';
+      return $('nameInput').focus();
+    }
+    if (askEmail() !== 'off') {
+      if (email && !EMAIL_RE.test(email)) {
+        err.textContent = 'Ez nem tűnik érvényes e-mail címnek.';
+        return $('emailInput').focus();
+      }
+      if (!email && askEmail() === 'required') {
+        err.textContent = 'Az e-mail cím megadása kötelező, erre küldjük el a képeket.';
+        return $('emailInput').focus();
+      }
+      if (!email && !skipEmail) {
+        // Üres e-mail: még egyszer felhívjuk rá a figyelmet
+        err.textContent = 'Biztosan e-mail nélkül folytatod? Így az esemény után nem kapod meg a képeket.';
+        $('skipEmail').classList.remove('hidden');
+        return;
+      }
+    }
+    guestName = name || guestName;
+    guestEmail = email;
+    store.set('ek-name', guestName);
+    if (email) store.set('ek-email', email);
+    store.set(emailDoneKey(), '1');
+    syncGuest();
     showStart();
   }
 
@@ -302,10 +376,9 @@
 
   $('nameForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    guestName = $('nameInput').value.trim().slice(0, 40);
-    store.set('ek-name', guestName);
-    showStart();
+    submitDetails(false);
   });
+  $('skipEmail').addEventListener('click', () => submitDetails(true));
   $('startBtn').addEventListener('click', startCamera);
   $('close').addEventListener('click', pause);
   $('shutter').addEventListener('click', shoot);

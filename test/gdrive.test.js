@@ -48,6 +48,14 @@ function fakeDrive() {
       files.set(f.id, f);
       return json(f);
     }
+    const up = u.pathname.match(/^\/upload\/drive\/v3\/files\/([^/]+)$/);
+    if (up && method === 'PATCH') {
+      assert.equal(u.searchParams.get('uploadType'), 'media');
+      const f = files.get(decodeURIComponent(up[1]));
+      if (!f) return json({ error: 'notFound' }, 404);
+      f.media = Buffer.from(opts.body);
+      return json({ id: f.id });
+    }
     if (u.pathname === '/upload/drive/v3/files') {
       assert.equal(u.searchParams.get('uploadType'), 'multipart');
       const boundary = opts.headers['content-type'].match(/boundary=(\S+)/)[1];
@@ -143,6 +151,18 @@ test('Google Drive adapter – hamis Drive-val', async () => {
 
     // Másik esemény azonosítójával nem lehet elkérni a képet
     assert.equal(await s.getPhoto('evt99999', id), null);
+
+    // Vendéglista: létrehozás, majd felülírás ugyanabban a fájlban
+    assert.deepEqual(await s.getGuests('evt12345'), []);
+    await s.saveGuests('evt12345', [{ device: 'dev-aaaaaa', name: 'Kati', email: 'kati@example.com' }]);
+    await s.saveGuests('evt12345', [{ device: 'dev-aaaaaa', name: 'Kati', email: 'kati@example.com' }, { device: 'dev-bbbbbb', name: 'Ödön', email: '' }]);
+    const guests = await s.getGuests('evt12345');
+    assert.equal(guests.length, 2);
+    assert.equal(guests[1].name, 'Ödön');
+    const guestFiles = [...drive.files.values()].filter((f) => f.appProperties && f.appProperties.ekGuests);
+    assert.equal(guestFiles.length, 1, 'egyetlen vendégfájl az esemény mappájában');
+    assert.equal((await s.listPhotos('evt12345')).length, 1, 'a vendégfájl nem jelenik meg képként');
+    assert.equal((await s.listPhotos('evt12345'))[0].deviceId, 'dev-aaaaaa');
 
     // Törlés: a mappa a kukába kerül, utána az esemény nem található
     await s.deleteEvent('evt99999');

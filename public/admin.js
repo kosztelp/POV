@@ -87,24 +87,10 @@
     return null;
   }
 
-  const CODE_HELP = 'A vendégek a kezdőlapon ezt a kódot beírva is a kamerához jutnak, ha nem működik a QR-kód. 4–12 betű vagy szám. Ha üresen hagyod, az app automatikusan ad egyet. A kód később is módosítható.';
-
   function codeField(ev) {
-    const help = h('p', { class: 'help full hidden' }, CODE_HELP);
-    const btn = h('button', { type: 'button', class: 'info-btn', 'aria-label': 'Mi ez?', 'aria-expanded': 'false' }, 'i');
-    btn.addEventListener('click', () => toggleHelp(btn, help));
-    // A súgó külön rácselem, hogy teljes szélességben a mezők alatt jelenjen meg
-    return [
-      h('div', {},
-        h('label', {}, 'Csatlakozási kód ', btn),
-        h('input', { name: 'code', value: ev.code || '', maxlength: 12, placeholder: 'nem kötelező, pl. ANNA26', class: 'code-field' })),
-      help,
-    ];
-  }
-
-  function toggleHelp(btn, help) {
-    const open = help.classList.toggle('hidden') === false;
-    btn.setAttribute('aria-expanded', String(open));
+    return h('div', {},
+      h('label', {}, 'Csatlakozási kód'),
+      h('input', { name: 'code', value: ev.code || '', maxlength: 12, placeholder: 'nem kötelező, pl. ANNA26', class: 'code-field' }));
   }
 
   function eventCard(ev) {
@@ -128,6 +114,11 @@
       h('div', {},
         h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'active', checked: ev.active }), 'Fotózás nyitva'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'askName', checked: ev.askName }), 'Név bekérése')),
+      h('div', {}, h('label', {}, 'E-mail cím bekérése'),
+        h('select', { name: 'askEmail' },
+          h('option', { value: 'off', selected: (ev.askEmail || 'off') === 'off' }, 'Ne kérje'),
+          h('option', { value: 'optional', selected: ev.askEmail === 'optional' }, 'Kérje, üresen hagyható'),
+          h('option', { value: 'required', selected: ev.askEmail === 'required' }, 'Kötelező'))),
     );
     const saveMsg = h('span', { class: 'muted' });
     const save = async () => {
@@ -142,6 +133,7 @@
             visibility: f.get('visibility'),
             active: f.get('active') === 'on',
             askName: f.get('askName') === 'on',
+            askEmail: f.get('askEmail'),
             code: f.get('code'),
           },
         });
@@ -170,13 +162,36 @@
       }
     };
 
+    // Vendégek (név, e-mail): darabszám, másolás, CSV-export
+    const guestInfo = h('span', { class: 'muted' }, 'Vendéglista betöltése…');
+    const copyBtn = h('button', { type: 'button', class: 'secondary', disabled: true }, 'E-mail címek másolása');
+    const guestRow = h('div', { class: 'row', style: 'margin-top:10px' },
+      copyBtn,
+      h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/guests.csv` }, 'Vendéglista letöltése (CSV)'),
+      guestInfo);
+    let emails = [];
+    api(`/api/admin/events/${ev.id}/guests`).then((d) => {
+      emails = d.emails;
+      guestInfo.textContent = `${d.guests.length} vendég adott meg adatot · ${emails.length} e-mail cím`;
+      copyBtn.disabled = emails.length === 0;
+    }).catch(() => { guestInfo.textContent = 'A vendéglistát nem sikerült betölteni.'; });
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(emails.join(', '));
+        guestInfo.textContent = `${emails.length} cím a vágólapon – illeszd be a levél „Titkos másolat” (BCC) mezőjébe.`;
+      } catch {
+        prompt('Másold ki a címeket:', emails.join(', '));
+      }
+    });
+    const emailLabel = { off: '', optional: ' · e-mailt kér (nem kötelező)', required: ' · e-mailt kér (kötelező)' }[ev.askEmail || 'off'];
+
     return h('div', { class: 'card' },
       h('div', { class: 'event-head' },
         h('div', {},
           h('h2', {}, ev.title, ' ', h('span', { class: ev.active ? 'badge' : 'badge off' }, ev.active ? 'nyitva' : 'lezárva')),
           h('p', { class: 'muted' },
             `${ev.maxShots} kép / vendég · `,
-            ev.visibility === 'guests' ? 'a vendégek is látják' : 'csak te látod', ' · ', count),
+            ev.visibility === 'guests' ? 'a vendégek is látják' : 'csak te látod', emailLabel, ' · ', count),
           h('p', {}, h('code', { class: 'link' }, ev.url)),
           h('p', {}, 'Csatlakozási kód: ',
             ev.code ? h('b', { class: 'join-code' }, ev.code) : h('span', { class: 'muted' }, 'nincs (a Beállításoknál adhatsz meg)'),
@@ -192,6 +207,7 @@
             h('a', { class: 'btn', href: `${ADMIN_BASE}/nyomtatas/${ev.id}`, target: '_blank' }, 'Nyomtatható kártya'),
             h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/qr.png` }, 'QR letöltése (PNG)'),
           ),
+          guestRow,
         ),
         qr,
       ),
@@ -238,6 +254,7 @@
           maxShots: Number(f.get('maxShots')),
           visibility: f.get('visibility'),
           askName: f.get('askName') === 'on',
+          askEmail: f.get('askEmail'),
           ...(f.get('code') ? { code: f.get('code') } : {}),
         },
       });
@@ -248,10 +265,6 @@
         ? errorText(err, 'Nem sikerült létrehozni')
         : err.data && err.data.error ? err.data.error : `Hiba: ${err.message}`;
     }
-  });
-
-  document.querySelectorAll('.info-btn[data-help]').forEach((btn) => {
-    btn.addEventListener('click', () => toggleHelp(btn, document.getElementById(btn.dataset.help)));
   });
 
   async function init() {

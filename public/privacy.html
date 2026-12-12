@@ -19,6 +19,10 @@
     <ul>
       <li><b>Fényképek</b>, amelyeket a vendég az alkalmazással készít és feltölt.</li>
       <li><b>Név</b> – csak ha a szervező bekéri, és a vendég megadja. Ez a kép mellé kerül.</li>
+      <li><b>E-mail cím</b> – csak ha a szervező bekéri, és a vendég megadja. Kizárólag arra használjuk,
+        hogy a szervező az esemény után elküldhesse a képeket. A címeket csak a szervező látja, más célra
+        nem használjuk, és harmadik félnek nem adjuk át. Az e-mail cím a szervező Google Drive-ján, az esemény
+        mappájában tárolódik.</li>
       <li><b>Véletlen eszközazonosító</b> – a böngészőben tárolt, véletlenszerűen generált azonosító,
         amely csak arra szolgál, hogy egy eszköz ne lépje túl a képek számára vonatkozó korlátot.
         Nem kapcsolódik személyes adathoz.</li>
@@ -39,10 +43,11 @@
       használjuk. A vendégeknek nem kell Google-fiókkal bejelentkezniük.</p>
 
     <h2>Meddig tároljuk az adatokat?</h2>
-    <p>A képek addig maradnak meg, amíg a szervező a Google Drive-ján nem törli őket.</p>
+    <p>A képek és a vendégadatok (név, e-mail cím) addig maradnak meg, amíg a szervező a Google Drive-ján
+      nem törli őket (pl. az esemény törlésével).</p>
 
     <h2>Kapcsolat, törlési kérés</h2>
-    <p>Ha szeretnéd, hogy egy általad készített képet töröljünk, írj a szervezőnek<span id="contact"></span>.</p>
+    <p>Ha szeretnéd, hogy egy általad készített képet vagy az e-mail címedet töröljük, írj a szervezőnek<span id="contact"></span>.</p>
   </main>
   <script>
     fetch('/api/app').then((r) => r.json()).then((d) => {

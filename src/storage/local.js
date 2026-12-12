@@ -13,6 +13,7 @@ function create(dataDir) {
   const eventDir = (id) => path.join(root, id);
   const eventFile = (id) => path.join(eventDir(id), 'event.json');
   const indexFile = (id) => path.join(eventDir(id), 'photos.json');
+  const guestsFile = (id) => path.join(eventDir(id), 'guests.json');
 
   async function readJson(file, fallback) {
     try {
@@ -67,6 +68,14 @@ function create(dataDir) {
       return next;
     },
 
+    async getGuests(eventId) {
+      return readJson(guestsFile(eventId), []);
+    },
+
+    async saveGuests(eventId, guests) {
+      await writeJson(guestsFile(eventId), guests);
+    },
+
     async findEventByCode(code) {
       const events = await this.listEvents();
       return events.find((e) => e.code === code) || null;
@@ -107,7 +116,7 @@ function create(dataDir) {
 
     async listPhotos(eventId) {
       const list = await readJson(indexFile(eventId), []);
-      return list.map(({ id, name, guestName, createdAt }) => ({ id, name, guestName, createdAt }));
+      return list.map(({ id, name, guestName, deviceId, createdAt }) => ({ id, name, guestName, deviceId, createdAt }));
     },
 
     async getPhoto(eventId, photoId) {

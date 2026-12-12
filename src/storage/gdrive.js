@@ -20,7 +20,8 @@ const crypto = require('node:crypto');
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
-const SETTINGS_KEYS = ['maxShots', 'visibility', 'active', 'askName', 'createdAt'];
+const SETTINGS_KEYS = ['maxShots', 'visibility', 'active', 'askName', 'askEmail', 'createdAt'];
+const GUESTS_FILE_NAME = 'Vendégek (név, e-mail).json';
 
 // Drive keresőkifejezésbe kerülő érték escape-elése
 const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -45,6 +46,7 @@ function create(google) {
   let rootId = null;
   const folderCache = new Map(); // eventId -> folderId
   const photoParent = new Map(); // photoId -> folderId
+  const guestsFileCache = new Map(); // eventId -> fileId
 
   async function accessToken() {
     if (token && token.exp > Date.now() + 60_000) return token.value;
@@ -148,6 +150,7 @@ function create(google) {
       visibility: settings.visibility ?? 'organizer',
       active: settings.active ?? true,
       askName: settings.askName ?? false,
+      askEmail: settings.askEmail ?? 'off',
       createdAt: settings.createdAt ?? '',
       code: f.appProperties.ekCode || '',
       storageUrl: f.webViewLink,
@@ -175,6 +178,18 @@ function create(google) {
     const f = await findEventFolder(eventId);
     if (!f) throw new Error('event folder not found');
     return f.id;
+  }
+
+  async function guestsFileId(eventId) {
+    if (guestsFileCache.has(eventId)) return guestsFileCache.get(eventId);
+    const fid = await folderId(eventId);
+    const files = await listAll(
+      `'${q(fid)}' in parents and trashed=false and appProperties has { key='ekGuests' and value='1' }`,
+      'id'
+    );
+    const id = files.length ? files[0].id : null;
+    if (id) guestsFileCache.set(eventId, id);
+    return id;
   }
 
   return {
@@ -224,6 +239,54 @@ function create(google) {
         json: { name: next.title, description: settingsOf(next), appProperties: { ekCode: next.code || null } },
       });
       return folderToEvent(f);
+    },
+
+    async getGuests(eventId) {
+      const fileId = await guestsFileId(eventId);
+      if (!fileId) return [];
+      const res = await call(`${API}/files/${encodeURIComponent(fileId)}`, { query: { alt: 'media' }, raw: true });
+      if (res.status === 404) {
+        guestsFileCache.delete(eventId);
+        return [];
+      }
+      if (!res.ok) throw new Error(`Drive letöltési hiba (${res.status})`);
+      try {
+        const data = JSON.parse(await res.text());
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
+      }
+    },
+
+    async saveGuests(eventId, guests) {
+      const body = Buffer.from(JSON.stringify(guests, null, 2));
+      const fileId = await guestsFileId(eventId);
+      if (fileId) {
+        await call(`${UPLOAD}/files/${encodeURIComponent(fileId)}`, {
+          method: 'PATCH',
+          query: { uploadType: 'media', fields: 'id' },
+          headers: { 'content-type': 'application/json' },
+          body,
+        });
+        return;
+      }
+      const fid = await folderId(eventId);
+      const boundary = `ek${crypto.randomBytes(12).toString('hex')}`;
+      const meta = { name: GUESTS_FILE_NAME, parents: [fid], mimeType: 'application/json', appProperties: { ekGuests: '1' } };
+      const f = await call(`${UPLOAD}/files`, {
+        method: 'POST',
+        query: { uploadType: 'multipart', fields: 'id' },
+        headers: { 'content-type': `multipart/related; boundary=${boundary}` },
+        body: Buffer.concat([
+          Buffer.from(
+            `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
+              `--${boundary}\r\nContent-Type: application/json\r\n\r\n`
+          ),
+          body,
+          Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]),
+      });
+      guestsFileCache.set(eventId, f.id);
     },
 
     async findEventByCode(code) {
@@ -297,7 +360,7 @@ function create(google) {
       const fid = await folderId(eventId);
       const files = await listAll(
         `'${q(fid)}' in parents and trashed=false and mimeType contains 'image/'`,
-        'id, name, description, createdTime',
+        'id, name, description, createdTime, appProperties',
         { orderBy: 'createdTime' }
       );
       for (const f of files) photoParent.set(f.id, fid);
@@ -305,6 +368,7 @@ function create(google) {
         id: f.id,
         name: f.name,
         guestName: (f.description || '').replace(/^Készítette: /, ''),
+        deviceId: (f.appProperties && f.appProperties.ekDevice) || '',
         createdAt: f.createdTime,
       }));
     },

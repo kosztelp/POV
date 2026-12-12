@@ -177,6 +177,57 @@ test('teljes folyamat: esemény, 10 kép limit, láthatóság, lezárás', async
   assert.equal((await fetch(`${base}/api/events/nincsilyen`)).status, 404);
 });
 
+test('e-mail bekérés, vendéglista és CSV-export', async () => {
+  const created = await admin('/api/admin/events', {
+    method: 'POST',
+    body: { title: 'Lagzi', askName: true, askEmail: 'required' },
+  });
+  const ev = await created.json();
+  assert.equal(ev.askEmail, 'required');
+  const pub = await (await fetch(`${base}/api/events/${ev.id}`)).json();
+  assert.equal(pub.askEmail, 'required');
+
+  const guest = (body) =>
+    fetch(`${base}/api/events/${ev.id}/guest`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  // Kötelező e-mail hiányzik / hibás
+  assert.equal((await guest({ device: 'device-g1g1g1g1', name: 'Kati' })).status, 400);
+  assert.equal((await (await guest({ device: 'device-g1g1g1g1', name: 'Kati', email: 'nem-email' })).json()).error, 'bad_email');
+  // Rendben
+  assert.equal((await guest({ device: 'device-g1g1g1g1', name: 'Kati', email: 'Kati@Example.com ' })).status, 200);
+  assert.equal((await guest({ device: 'device-g2g2g2g2', name: '=HACK()', email: 'odon@example.com' })).status, 200);
+  // Ugyanaz az eszköz új címmel: felülírja, nem duplikál
+  await guest({ device: 'device-g1g1g1g1', name: 'Kati', email: 'kati.uj@example.com' });
+  // Kép az első vendégtől
+  assert.equal((await upload(ev.id, { device: 'device-g1g1g1g1', clientId: 'lagzi-1-xxxx' })).status, 201);
+
+  // Vendég nem kérheti le a listát
+  assert.equal((await fetch(`${base}/api/admin/events/${ev.id}/guests`)).status, 401);
+
+  const list = await (await admin(`/api/admin/events/${ev.id}/guests`)).json();
+  assert.equal(list.guests.length, 2);
+  assert.deepEqual(list.emails, ['kati.uj@example.com', 'odon@example.com']);
+  assert.equal(list.guests[0].photos, 1);
+
+  const csv = await admin(`/api/admin/events/${ev.id}/guests.csv`);
+  assert.match(csv.headers.get('content-type'), /text\/csv/);
+  assert.match(csv.headers.get('content-disposition'), /vendegek-Lagzi\.csv/);
+  const raw = Buffer.from(await csv.arrayBuffer());
+  assert.deepEqual([...raw.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'BOM az Excel miatt');
+  const text = raw.toString('utf8');
+  assert.match(text, /"Név";"E-mail";"Képek száma";"Első belépés"/);
+  assert.match(text, /"Kati";"kati\.uj@example\.com";"1";/);
+  assert.match(text, /"'=HACK\(\)"/, 'képlet-injekció semlegesítve');
+
+  // Opcionális módban üres e-mail is elfogadott
+  await admin(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { askEmail: 'optional' } });
+  assert.equal((await guest({ device: 'device-g3g3g3g3', name: 'Béla', email: '' })).status, 200);
+  assert.equal((await admin(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { askEmail: 'mindig' } })).status, 400);
+});
+
 test('hibás beállítások elutasítása', async () => {
   const res = await admin('/api/admin/events', { method: 'POST', body: { title: '', maxShots: 0 } });
   assert.equal(res.status, 400);
