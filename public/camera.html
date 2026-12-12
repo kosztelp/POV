@@ -26,6 +26,18 @@
     </div>
   </div>
 
+  <!-- Előnézet: a vendég eldönti, megtartja-e a képet (az elvetett kép nem számít bele a keretbe) -->
+  <div class="preview hidden" id="previewBox" role="dialog" aria-label="Előnézet">
+    <img id="previewImg" alt="Az elkészült fotó">
+    <div class="preview-bar">
+      <p id="previewText"></p>
+      <div class="preview-actions">
+        <button type="button" class="secondary" id="retake">↺ Újra</button>
+        <button type="button" id="keep">✓ Megtartom</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Vendég adatai: név és/vagy e-mail (az esemény beállításától függően) -->
   <div class="overlay hidden" id="nameBox">
     <form class="box" id="nameForm" novalidate>

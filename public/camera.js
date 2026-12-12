@@ -33,6 +33,7 @@
   let closed = false;
   let guestName = store.get('ek-name') || '';
   let guestEmail = store.get('ek-email') || '';
+  let preview = null; // { blob, url } – elkészült, de még el nem döntött kép
 
   const video = $('video');
 
@@ -42,7 +43,7 @@
 
   function render() {
     $('remaining').textContent = remaining();
-    $('shutter').disabled = !stream || remaining() <= 0 || closed;
+    $('shutter').disabled = !stream || remaining() <= 0 || closed || !!preview;
     const st = $('status');
     if (pending > 0) {
       st.textContent = navigator.onLine === false
@@ -52,7 +53,7 @@
     } else {
       st.classList.add('hidden');
     }
-    if (ev && remaining() <= 0 && pending === 0 && !closed) showDone();
+    if (ev && remaining() <= 0 && pending === 0 && !closed && !preview) showDone();
   }
 
   function show(id) {
@@ -84,6 +85,7 @@
 
   // Kilépés a kamerából: leállítjuk, és megmutatjuk, mennyi kép maradt
   function pause() {
+    discardPreview();
     stopCamera();
     started = false;
     message(
@@ -161,7 +163,7 @@
   }
 
   async function shoot() {
-    if (!stream || remaining() <= 0 || closed) return;
+    if (!stream || remaining() <= 0 || closed || preview) return;
     const w = video.videoWidth;
     const h = video.videoHeight;
     if (!w || !h) return;
@@ -171,7 +173,46 @@
     flash.classList.add('go');
     if (navigator.vibrate) navigator.vibrate(30);
     const blob = await drawScaled(video, w, h);
-    if (blob) await enqueue(blob);
+    if (blob) showPreview(blob);
+  }
+
+  // ---------- Előnézet ----------
+  function showPreview(blob) {
+    discardPreview();
+    preview = { blob, url: URL.createObjectURL(blob) };
+    $('previewImg').src = preview.url;
+    const left = remaining() - 1;
+    $('previewText').textContent = left > 0
+      ? `Tetszik? Ha megtartod, még ${left} képed marad. Ha nem, készíts újat – az nem számít bele.`
+      : 'Ez az utolsó képed. Tetszik? Ha nem, készíts újat – az nem számít bele.';
+    $('previewBox').classList.remove('hidden');
+    render();
+    $('keep').focus();
+  }
+
+  function discardPreview() {
+    if (preview) URL.revokeObjectURL(preview.url);
+    preview = null;
+    $('previewImg').removeAttribute('src');
+    $('previewBox').classList.add('hidden');
+  }
+
+  async function keepPreview() {
+    if (!preview) return;
+    const { blob } = preview;
+    discardPreview();
+    await enqueue(blob);
+    if (!started && !closed && remaining() > 0) {
+      message('Kép elküldve', `Még ${remaining()} képet készíthetsz.`, [
+        { label: 'Újabb fotó', onClick: () => $('fileInput').click() },
+      ]);
+    }
+  }
+
+  function retake() {
+    discardPreview();
+    render();
+    if (!started) $('fileInput').click(); // telefon saját kamerájával fotózott
   }
 
   async function fromFile(file) {
@@ -183,11 +224,8 @@
     } catch {
       /* nem tudtuk dekódolni (pl. HEIC) – eredeti fájl megy fel */
     }
-    await enqueue(blob);
     $('fileInput').value = '';
-    if (!started) message('Kép elküldve', `Még ${remaining()} képet készíthetsz.`, [
-      { label: 'Újabb fotó', onClick: () => $('fileInput').click() },
-    ]);
+    showPreview(blob);
   }
 
   // ---------- Feltöltés ----------
@@ -382,6 +420,8 @@
   $('startBtn').addEventListener('click', startCamera);
   $('close').addEventListener('click', pause);
   $('shutter').addEventListener('click', shoot);
+  $('keep').addEventListener('click', keepPreview);
+  $('retake').addEventListener('click', retake);
   $('switch').addEventListener('click', () => {
     facing = facing === 'environment' ? 'user' : 'environment';
     startCamera();
