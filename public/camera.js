@@ -70,6 +70,7 @@
       el.textContent = a.label;
       if (a.href) { el.href = a.href; el.className = 'btn'; }
       if (a.secondary) el.classList.add('secondary');
+      if (a.subtle) el.classList.add('subtle');
       if (a.onClick) el.addEventListener('click', a.onClick);
       box.append(el);
     }
@@ -79,9 +80,13 @@
   function galleryAction() {
     const actions = [];
     // Privát eseménynél is látja (és törölheti) a saját képeit
-    if (ev) actions.push({ label: ev.canViewGallery ? 'Galéria (saját képeid törölhetők)' : 'Saját képeim', href: `/e/${eventId}/galeria`, secondary: true });
-    if (ev && ev.isAdmin) actions.push({ label: 'Vissza a szervezői felületre', href: ev.adminPath || '/', secondary: true });
+    if (ev) actions.push({ label: ev.isAdmin ? 'Galéria' : ev.canViewGallery ? 'Galéria (saját képeid törölhetők)' : 'Saját képeim', href: `/e/${eventId}/galeria`, secondary: true });
     return actions;
+  }
+
+  // Szervezői nézet (mindig a lista végén): bejelentkezve egyből az admin felület, különben a jelszavas belépés
+  function organizerAction() {
+    return ev ? [{ label: 'Szervezői nézet', href: ev.isAdmin ? (ev.adminPath || '/belepes') : '/belepes', secondary: true, subtle: true }] : [];
   }
 
   // A vendég bármikor javíthatja a saját nevét / e-mail címét
@@ -100,7 +105,7 @@
       'Menü',
       `A kamera szünetel. Még ${remaining()} képet készíthetsz. Bármikor folytathatod – a QR-kódot újra beolvasva is, a megmaradt képeid megmaradnak.` +
         (pending > 0 ? ' A képeid feltöltése még folyamatban van, ezt az oldalt ne zárd be, amíg be nem fejeződik.' : ''),
-      [{ label: 'Fotózás folytatása', onClick: startCamera }, ...detailsAction(pause), ...galleryAction()]
+      [{ label: 'Fotózás folytatása', onClick: startCamera }, ...galleryAction(), ...detailsAction(pause), ...organizerAction()]
     );
   }
 
@@ -112,7 +117,7 @@
         ? 'Köszönjük! Minden képed feltöltődött. A közös galériában megnézheted a többiek fotóit is.'
         : 'Köszönjük! Minden képed feltöltődött, és a szervezőkhöz került.') +
         ' Ha valamelyik nem tetszik, a galériában törölheted, és a helyére újat készíthetsz.',
-      [...galleryAction(), ...detailsAction(showDone)]
+      [...galleryAction(), ...detailsAction(showDone), ...organizerAction()]
     );
   }
 
@@ -310,7 +315,7 @@
       message('A fotózás most szünetel',
         'A szervező szüneteltette vagy lezárta a fotózást, ezért most nem tölthető fel kép. ' +
         'A már elkészült képeid megmaradnak ezen a telefonon: ha a fotózás újraindul, nyisd meg újra ezt az oldalt, és feltöltődnek.',
-        [{ label: 'Újratöltés', onClick: () => location.reload() }, ...galleryAction()]);
+        [{ label: 'Újratöltés', onClick: () => location.reload() }, ...galleryAction(), ...organizerAction()]);
       return true;
     }
     await UploadQueue.remove(item.clientId);
@@ -346,7 +351,7 @@
     if (!ev.active) {
       closed = true;
       return message('A fotózás most szünetel', 'Ennél az eseménynél most nem lehet képeket feltölteni. Ha a szervező újraindítja, töltsd újra az oldalt.', [
-        { label: 'Újratöltés', onClick: () => location.reload() }, ...galleryAction()]);
+        { label: 'Újratöltés', onClick: () => location.reload() }, ...galleryAction(), ...organizerAction()]);
     }
     if (pending) pump();
     if (remaining() <= 0) return render();

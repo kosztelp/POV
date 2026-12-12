@@ -104,6 +104,7 @@ body.camera { position: fixed; inset: 0; overflow: hidden; }
 .overlay .note { font-size: .88rem; text-align: left; margin: 8px 0 0; }
 .overlay .note.small { font-size: .78rem; text-align: center; margin-top: 16px; }
 .overlay form .error { min-height: 1em; margin: 8px 0 0; }
+.overlay .actions .subtle { background: transparent; border-color: transparent; color: var(--muted); font-weight: 500; }
 .overlay .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
 
 /* ---------- Galéria ---------- */
