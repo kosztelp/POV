@@ -178,7 +178,12 @@ function createApp(storage) {
   // no-cache: a böngésző minden betöltéskor rákérdez (ETag), így frissítés után azonnal az új verzió fut
   app.use('/static', express.static(PUBLIC, { cacheControl: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
-  app.get('/api/app', (req, res) => res.json({ appName: config.appName, contactEmail: config.contactEmail }));
+  // Melyik verzió fut (Renderen a telepített commit rövid azonosítója), hogy a frissítés ellenőrizhető legyen
+  const startedAt = new Date();
+  const version = (process.env.RENDER_GIT_COMMIT || '').slice(0, 7) || require('../package.json').version;
+  app.get('/api/app', (req, res) => res.json({
+    appName: config.appName, contactEmail: config.contactEmail, version, startedAt: startedAt.toISOString(),
+  }));
 
   // Egyszerű korlát a kódpróbálgatás ellen: IP-nként percenként 20 próbálkozás
   const joinHits = new Map();

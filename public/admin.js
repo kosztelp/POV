@@ -84,6 +84,11 @@
     local: 'A képek a szerver saját lemezére mentődnek (helyi/teszt mód).',
   };
 
+  fetch('/api/app').then((r) => r.json()).then((d) => {
+    const when = new Date(d.startedAt).toLocaleString('hu-HU', { timeZone: 'Europe/Budapest' });
+    $('version').textContent = `Verzió: ${d.version} · a szerver indult: ${when}`;
+  }).catch(() => {});
+
   async function loadEvents() {
     const box = $('events');
     box.replaceChildren(h('p', { class: 'muted' }, 'Események betöltése…'));
