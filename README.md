@@ -94,6 +94,27 @@ ezért a lépések elnevezése eltérhet attól, amit látsz.
 6. A `.env`-ben állítsd be: `STORAGE=gdrive`. Indítsd újra az appot.
    Az első esemény létrehozásakor a Drive-odon megjelenik az **Eseménykamera** mappa.
 
+## Állandó cím a géped nélkül: Render
+
+Az app változtatás nélkül fut a Renderen „Web Service”-ként. Állandó címet kapsz
+(pl. `https://esemenykamera.onrender.com`), és a gépednek nem kell mennie.
+
+1. Regisztrálj a <https://render.com> oldalon a GitHub-fiókoddal.
+2. **New → Web Service**, válaszd ki a `kosztelp/pov` repót (ha nem látszik, adj hozzáférést a Rendernek a GitHubon).
+3. Beállítások:
+   - **Name**: ebből lesz a cím (`<name>.onrender.com`), ha szabad
+   - **Branch**: az az ág, amelyen a kód van
+   - **Runtime**: Node · **Build Command**: `npm install` · **Start Command**: `npm start`
+   - **Instance Type**: Free (vagy fizetős, lásd lent)
+4. **Environment Variables**: `ADMIN_PASSWORD`, `SESSION_SECRET`, `STORAGE=gdrive`,
+   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `CONTACT_EMAIL`.
+   A `PUBLIC_URL` és a `PORT` maradjon ki (a portot a Render adja).
+5. **Deploy Web Service.** Minden GitHub-feltöltés után automatikusan újratelepít.
+
+Az ingyenes csomag a Render leírása szerint 15 perc forgalom nélkül leáll, és az első
+megnyitás ilyenkor kb. egy percig tart. Az esemény napjára érdemes fizetős csomagra
+váltani (a cím ettől nem változik), vagy legalább a vendégek érkezése előtt megnyitni az oldalt.
+
 ## Állandó cím a géped nélkül: Vercel (ingyenes Hobby csomag)
 
 Az app a Vercelen „szerver nélküli” függvényként is fut (`api/index.js`, `vercel.json`).
