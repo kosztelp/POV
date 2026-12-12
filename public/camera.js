@@ -99,8 +99,8 @@
     stopCamera();
     started = false;
     message(
-      'Szünet',
-      `Még ${remaining()} képet készíthetsz. Bármikor folytathatod – a QR-kódot újra beolvasva is, a megmaradt képeid megmaradnak.` +
+      'Menü',
+      `A kamera szünetel. Még ${remaining()} képet készíthetsz. Bármikor folytathatod – a QR-kódot újra beolvasva is, a megmaradt képeid megmaradnak.` +
         (pending > 0 ? ' A képeid feltöltése még folyamatban van, ezt az oldalt ne zárd be, amíg be nem fejeződik.' : ''),
       [{ label: 'Fotózás folytatása', onClick: startCamera }, ...detailsAction(pause), ...galleryAction()]
     );

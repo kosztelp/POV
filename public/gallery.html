@@ -8,6 +8,10 @@
 </head>
 <body>
   <main class="page">
+    <a class="btn back-cam" id="backCam" href="#">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M9 4.5 7.6 6.5H5A2.5 2.5 0 0 0 2.5 9v8.5A2.5 2.5 0 0 0 5 20h14a2.5 2.5 0 0 0 2.5-2.5V9A2.5 2.5 0 0 0 19 6.5h-2.6L15 4.5H9Zm3 4.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm0 1.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z"/></svg>
+      Vissza a kamerához
+    </a>
     <h1 id="title">Galéria</h1>
     <p class="muted" id="info"></p>
     <div class="grid" id="grid"></div>
@@ -27,6 +31,7 @@
   (async () => {
     const $ = (id) => document.getElementById(id);
     const eventId = location.pathname.split('/')[2];
+    $('backCam').href = `/e/${eventId}`;
     const res = await fetch(`/api/events/${eventId}/photos`);
     if (res.status === 403) {
       $('info').textContent = 'Ennél az eseménynél a képeket csak a szervezők látják.';
@@ -39,19 +44,7 @@
     const { event, photos } = await res.json();
     document.title = event.title;
     $('title').textContent = event.title;
-    $('info').innerHTML = '';
-    $('info').append(`${photos.length} kép · `);
-    const back = document.createElement('a');
-    back.href = `/e/${eventId}`;
-    back.textContent = 'vissza a kamerához';
-    $('info').append(back);
-    fetch('/api/admin/me').then((r) => r.json()).then((me) => {
-      if (!me.admin) return;
-      const adm = document.createElement('a');
-      adm.href = me.adminPath;
-      adm.textContent = 'szervezői felület';
-      $('info').append(' · ', adm);
-    }).catch(() => {});
+    $('info').textContent = photos.length ? `${photos.length} kép` : 'Még nincs feltöltött kép.';
 
     const src = (p) => `/api/events/${eventId}/photos/${encodeURIComponent(p.id)}`;
     let current = -1;
