@@ -2,6 +2,8 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
+  // A szervezői felület saját címe (ADMIN_PATH), erről nyílik a nyomtatási oldal is
+  const ADMIN_BASE = location.pathname.replace(/\/+$/, '');
 
   function h(tag, attrs = {}, ...children) {
     const el = document.createElement(tag);
@@ -167,7 +169,7 @@
             ev.storageUrl ? h('a', { class: 'btn secondary', href: ev.storageUrl, target: '_blank', rel: 'noopener' }, 'Drive mappa') : null,
           ),
           h('div', { class: 'row', style: 'margin-top:10px' },
-            h('a', { class: 'btn', href: `/admin/nyomtatas/${ev.id}`, target: '_blank' }, 'Nyomtatható kártya'),
+            h('a', { class: 'btn', href: `${ADMIN_BASE}/nyomtatas/${ev.id}`, target: '_blank' }, 'Nyomtatható kártya'),
             h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/qr.png` }, 'QR letöltése (PNG)'),
           ),
         ),

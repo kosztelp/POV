@@ -148,9 +148,11 @@ function createApp(storage) {
   // ---------- Oldalak ----------
   const page = (file) => (req, res) => res.sendFile(path.join(PUBLIC, file));
   app.get('/', page('index.html'));
-  app.get('/admin', page('admin.html'));
+  app.get(config.adminPath, page('admin.html'));
+  // A kezdőlapi „Szervező vagy?” link ide mutat, és a szervezői oldalra irányít
+  app.get('/belepes', (req, res) => res.redirect(config.adminPath));
   app.get('/adatvedelem', page('privacy.html'));
-  app.get('/admin/nyomtatas/:id', page('print.html'));
+  app.get(`${config.adminPath}/nyomtatas/:id`, page('print.html'));
   app.get('/e/:id', page('camera.html'));
   app.get('/e/:id/galeria', page('gallery.html'));
   app.use('/static', express.static(PUBLIC, { maxAge: '1h' }));
@@ -194,6 +196,7 @@ function createApp(storage) {
       remaining: Math.max(0, ev.maxShots - used),
       canViewGallery: ev.visibility === 'guests' || auth.isAdmin(req),
       isAdmin: auth.isAdmin(req),
+      ...(auth.isAdmin(req) ? { adminPath: config.adminPath } : {}),
     });
   });
 
@@ -278,7 +281,11 @@ function createApp(storage) {
     res.json({ ok: true });
   });
 
-  app.get('/api/admin/me', (req, res) => res.json({ admin: auth.isAdmin(req), storage: storage.kind }));
+  app.get('/api/admin/me', (req, res) => {
+    const admin = auth.isAdmin(req);
+    // A szervezői cím csak bejelentkezve derül ki
+    res.json({ admin, storage: storage.kind, ...(admin ? { adminPath: config.adminPath } : {}) });
+  });
 
   app.get('/api/admin/events', auth.requireAdmin, async (req, res) => {
     const events = await storage.listEvents();

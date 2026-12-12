@@ -14,5 +14,5 @@ const app = createApp(storage);
 app.listen(config.port, () => {
   const base = config.publicUrl || `http://localhost:${config.port}`;
   console.log(`${config.appName} fut: ${base}  (tárhely: ${storage.kind})`);
-  console.log(`Szervezői felület: ${base}/admin`);
+  console.log(`Szervezői felület: ${base}${config.adminPath}`);
 });

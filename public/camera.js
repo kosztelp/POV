@@ -77,7 +77,7 @@
   function galleryAction() {
     const actions = [];
     if (ev && ev.canViewGallery) actions.push({ label: 'Képek megnézése', href: `/e/${eventId}/galeria`, secondary: true });
-    if (ev && ev.isAdmin) actions.push({ label: 'Vissza a szervezői felületre', href: '/admin', secondary: true });
+    if (ev && ev.isAdmin) actions.push({ label: 'Vissza a szervezői felületre', href: ev.adminPath || '/', secondary: true });
     return actions;
   }
 

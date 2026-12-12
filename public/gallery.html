@@ -48,7 +48,7 @@
     fetch('/api/admin/me').then((r) => r.json()).then((me) => {
       if (!me.admin) return;
       const adm = document.createElement('a');
-      adm.href = '/admin';
+      adm.href = me.adminPath;
       adm.textContent = 'szervezői felület';
       $('info').append(' · ', adm);
     }).catch(() => {});

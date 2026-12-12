@@ -8,6 +8,7 @@ const path = require('node:path');
 
 process.env.ADMIN_PASSWORD = 'teszt-jelszo';
 process.env.SESSION_SECRET = 'teszt-titok';
+process.env.ADMIN_PATH = 'titkos-szervezo';
 
 const { createApp, detectImage } = require('../src/app');
 const local = require('../src/storage/local');
@@ -55,6 +56,18 @@ test('felismeri a képformátumokat', () => {
   assert.equal(detectImage(Buffer.from('hello world, not an image')), null);
 });
 
+test('a szervezői oldal csak a titkos címen érhető el', async () => {
+  assert.equal((await fetch(`${base}/admin`)).status, 404);
+  assert.equal((await fetch(`${base}/titkos-szervezo`)).status, 200);
+  const me = await (await fetch(`${base}/api/admin/me`)).json();
+  assert.equal(me.admin, false);
+  assert.equal(me.adminPath, undefined, 'bejelentkezés nélkül nem árulja el a címet');
+  const home = await (await fetch(`${base}/`)).text();
+  assert.match(home, /href="\/belepes"/);
+  const go = await fetch(`${base}/belepes`, { redirect: 'manual' });
+  assert.equal(go.headers.get('location'), '/titkos-szervezo');
+});
+
 test('rossz jelszóval nem lehet belépni', async () => {
   const res = await fetch(`${base}/api/admin/login`, {
     method: 'POST',
@@ -73,6 +86,7 @@ test('teljes folyamat: esemény, 10 kép limit, láthatóság, lezárás', async
   });
   assert.equal(login.status, 200);
   cookie = login.headers.get('set-cookie').split(';')[0];
+  assert.equal((await (await admin('/api/admin/me')).json()).adminPath, '/titkos-szervezo');
 
   // Esemény létrehozása
   const created = await admin('/api/admin/events', {

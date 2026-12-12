@@ -162,10 +162,10 @@ function openBrowser(url) {
     const url = await startTunnel();
     startApp(url);
     const line = '='.repeat(64);
-    console.log(`\n${line}\n  Az app címe:       ${url}\n  Szervezői felület: ${url}/admin\n\n  Leállítás: zárd be ezt az ablakot, vagy nyomj Ctrl+C-t.\n${line}\n`);
+    console.log(`\n${line}\n  Az app címe:       ${url}\n  Szervezői felület: ${url}${config.adminPath}\n\n  Leállítás: zárd be ezt az ablakot, vagy nyomj Ctrl+C-t.\n${line}\n`);
     if (await waitUntilReachable(url)) {
       log('A cím elérhető.');
-      if (!process.env.EK_NO_BROWSER) openBrowser(`${url}/admin`);
+      if (!process.env.EK_NO_BROWSER) openBrowser(`${url}${config.adminPath}`);
     } else if (!stopping) {
       log('A cím 90 másodperc alatt sem lett elérhető. Próbáld megnyitni kézzel a fenti címet, vagy indítsd újra.');
     }

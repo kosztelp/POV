@@ -144,7 +144,8 @@ vagy egy saját VPS). A beállítandó környezeti változók:
 
 | Változó | Érték |
 |---|---|
-| `ADMIN_PASSWORD` | hosszú jelszó a `/admin` felülethez |
+| `ADMIN_PASSWORD` | hosszú jelszó a szervezői felülethez |
+| `ADMIN_PATH` | nem kötelező: a szervezői felület címe (alapból `admin`, pl. `szervezo-k7m2`) |
 | `SESSION_SECRET` | hosszú véletlen szöveg |
 | `CONTACT_EMAIL` | kapcsolati e-mail az adatvédelmi oldalon |
 | `PUBLIC_URL` | az app nyilvános címe, pl. `https://kamera.valami.hu` (ebbe mutat a QR) |
