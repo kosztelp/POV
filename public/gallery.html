@@ -132,10 +132,8 @@
     }
 
     async function remove(p) {
-      const q = p.mine
-        ? 'Törlöd ezt a képet? Nem lehet visszavonni, de a helyére újat készíthetsz.'
-        : 'Törlöd ezt a képet (szervezőként)? A Drive kukájából 30 napig visszaállítható.';
-      if (!confirm(q)) return;
+      if (!p.mine) return;
+      if (!confirm('Törlöd ezt a képet? Nem lehet visszavonni, de a helyére újat készíthetsz.')) return;
       let r;
       try {
         r = await fetch(`/api/events/${eventId}/photos/${encodeURIComponent(p.id)}`, {
@@ -152,7 +150,7 @@
       const wasOpen = !$('lightbox').classList.contains('hidden');
       render();
       if (wasOpen) open(current);
-      toast(p.mine && typeof d.remaining === 'number'
+      toast(typeof d.remaining === 'number'
         ? `Kép törölve. Még ${d.remaining} képet készíthetsz.`
         : 'Kép törölve.');
     }
