@@ -301,6 +301,54 @@ test('a vendég módosíthatja a saját adatait', async () => {
   assert.equal(rows.length, 1);
 });
 
+test('saját kép törlése a galériából', async () => {
+  const ev = await (await admin('/api/admin/events', { method: 'POST', body: { title: 'Törlés', maxShots: 2 } })).json();
+  const A = 'device-aaaa1111';
+  const B = 'device-bbbb2222';
+  assert.equal((await upload(ev.id, { device: A, clientId: 'del-a-1-xxxx' })).status, 201);
+  assert.equal((await upload(ev.id, { device: A, clientId: 'del-a-2-xxxx' })).status, 201);
+  assert.equal((await upload(ev.id, { device: B, clientId: 'del-b-1-xxxx' })).status, 201);
+  // elfogyott A kerete
+  assert.equal((await (await fetch(`${base}/api/events/${ev.id}?device=${A}`)).json()).remaining, 0);
+
+  // privát esemény: eszköz nélkül tilos, eszközzel csak a saját képek; eszközazonosító nem szivárog
+  assert.equal((await fetch(`${base}/api/events/${ev.id}/photos`)).status, 403);
+  const mine = await (await fetch(`${base}/api/events/${ev.id}/photos?device=${A}`)).json();
+  assert.equal(mine.scope, 'mine');
+  assert.equal(mine.photos.length, 2);
+  assert.ok(mine.photos.every((p) => p.mine && p.canDelete && !('deviceId' in p)));
+  const bList = await (await fetch(`${base}/api/events/${ev.id}/photos?device=${B}`)).json();
+  const bPhoto = bList.photos[0].id;
+  // saját képét megnézheti, másét nem
+  assert.equal((await fetch(`${base}/api/events/${ev.id}/photos/${mine.photos[0].id}?device=${A}`)).status, 200);
+  assert.equal((await fetch(`${base}/api/events/${ev.id}/photos/${bPhoto}?device=${A}`)).status, 403);
+
+  const del = (id, device) => fetch(`${base}/api/events/${ev.id}/photos/${id}`, {
+    method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device }),
+  });
+  // más képét nem törölheti
+  assert.equal((await del(bPhoto, A)).status, 403);
+  assert.equal((await del(bPhoto, '')).status, 403);
+  // a sajátját igen, és a helye felszabadul
+  const r = await del(mine.photos[0].id, A);
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).remaining, 1);
+  assert.equal((await upload(ev.id, { device: A, clientId: 'del-a-3-xxxx' })).status, 201);
+  assert.equal((await del(mine.photos[0].id, A)).status, 404);
+
+  // nyilvános galéria: mindenki képe látszik, de csak a saját törölhető
+  await admin(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { visibility: 'guests' } });
+  const all = await (await fetch(`${base}/api/events/${ev.id}/photos?device=${A}`)).json();
+  assert.equal(all.scope, 'all');
+  assert.equal(all.photos.length, 3);
+  assert.equal(all.photos.filter((p) => p.canDelete).length, 2);
+  assert.ok(all.photos.every((p) => !('deviceId' in p)));
+
+  // a szervező bármelyiket törölheti
+  assert.equal((await admin(`/api/events/${ev.id}/photos/${bPhoto}`, { method: 'DELETE', body: {} })).status, 200);
+  assert.equal((await (await admin(`/api/events/${ev.id}/photos`)).json()).photos.length, 2);
+});
+
 test('a böngésző nem használ elavult fájlokat', async () => {
   for (const u of ['/static/camera.js', '/static/admin.js', '/']) {
     const r = await fetch(`${base}${u}`);

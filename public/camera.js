@@ -78,17 +78,15 @@
 
   function galleryAction() {
     const actions = [];
-    if (ev && ev.canViewGallery) actions.push({ label: 'Képek megnézése', href: `/e/${eventId}/galeria`, secondary: true });
+    // Privát eseménynél is látja (és törölheti) a saját képeit
+    if (ev) actions.push({ label: ev.canViewGallery ? 'Galéria (saját képeid törölhetők)' : 'Saját képeim', href: `/e/${eventId}/galeria`, secondary: true });
     if (ev && ev.isAdmin) actions.push({ label: 'Vissza a szervezői felületre', href: ev.adminPath || '/', secondary: true });
     return actions;
   }
 
   // A vendég bármikor javíthatja a saját nevét / e-mail címét
-  const hasDetails = () => !!ev && (ev.askName || askEmail() !== 'off');
-  function detailsLabel() {
-    if (ev.askName && askEmail() !== 'off') return 'Név, e-mail cím módosítása';
-    return ev.askName ? 'Név módosítása' : 'E-mail cím módosítása';
-  }
+  const hasDetails = () => !!ev;
+  const detailsLabel = () => 'Adataim (név, e-mail)';
   function detailsAction(back) {
     return hasDetails() ? [{ label: detailsLabel(), secondary: true, onClick: () => showDetails(back) }] : [];
   }
@@ -110,9 +108,10 @@
     stopCamera();
     message(
       'Elfogytak a képeid! 🎉',
-      ev.visibility === 'guests'
+      (ev.visibility === 'guests'
         ? 'Köszönjük! Minden képed feltöltődött. A közös galériában megnézheted a többiek fotóit is.'
-        : 'Köszönjük! Minden képed feltöltődött, és a szervezőkhöz került.',
+        : 'Köszönjük! Minden képed feltöltődött, és a szervezőkhöz került.') +
+        ' Ha valamelyik nem tetszik, a galériában törölheted, és a helyére újat készíthetsz.',
       [...galleryAction(), ...detailsAction(showDone)]
     );
   }
@@ -340,6 +339,7 @@
     $('title').textContent = ev.title;
     serverRemaining = ev.remaining;
     pending = (await UploadQueue.list(eventId)).length;
+    adoptServerGuest();
 
     if (!ev.active) {
       closed = true;
@@ -349,7 +349,6 @@
     if (pending) pump();
     if (remaining() <= 0) return render();
 
-    adoptServerGuest();
     syncGuest();
     if (needsDetails()) return showDetails();
     showStart();
@@ -363,15 +362,18 @@
 
   // Ha a szerveren már van adatunk (pl. a szervező kijavította), azt használjuk
   function adoptServerGuest() {
+    // Amit az esemény nem kér, azt nem visszük át automatikusan egy korábbi eseményről
+    if (!ev.askName) guestName = '';
+    if (askEmail() === 'off') guestEmail = '';
     if (!ev.guest) return;
     if (ev.guest.name) guestName = ev.guest.name;
-    if (askEmail() !== 'off') guestEmail = ev.guest.email;
+    guestEmail = ev.guest.email;
     store.set(guestSentKey(), sentData());
     if (guestEmail || askEmail() === 'optional') store.set(emailDoneKey(), '1');
   }
 
   function sentData() {
-    return JSON.stringify({ name: guestName, email: askEmail() !== 'off' ? guestEmail : '' });
+    return JSON.stringify({ name: guestName, email: guestEmail });
   }
 
   function needsDetails() {
@@ -388,16 +390,18 @@
     $('nameTitle').textContent = editing ? 'Adataid' : ev.title;
     $('detailsSubmit').textContent = editing ? 'Mentés' : 'Indulhat a fotózás';
     $('cancelDetails').classList.toggle('hidden', !editing);
-    $('nameRow').classList.toggle('hidden', !ev.askName);
-    $('emailRow').classList.toggle('hidden', askEmail() === 'off');
-    $('emailOptional').classList.toggle('hidden', askEmail() !== 'optional');
+    // Módosításkor mindig mindkét mező látszik; első belépéskor csak az, amit az esemény kér
+    $('nameRow').classList.toggle('hidden', !editing && !ev.askName);
+    $('emailRow').classList.toggle('hidden', !editing && askEmail() === 'off');
+    $('emailOptional').classList.toggle('hidden', askEmail() === 'required');
+    $('emailNote').classList.toggle('hidden', askEmail() === 'off');
     $('emailEmptyNote').classList.toggle('hidden', askEmail() !== 'optional');
     $('nameInput').value = guestName;
     $('emailInput').value = guestEmail;
     $('skipEmail').classList.add('hidden');
     $('detailsError').textContent = '';
     show('nameBox');
-    (ev.askName && !guestName ? $('nameInput') : $('emailInput')).focus();
+    ((ev.askName || editing) && !guestName ? $('nameInput') : $('emailInput')).focus();
   }
 
   // A vendég adatait elküldjük a szervezőnek (újrapróbálja a következő megnyitáskor, ha nem sikerült)
@@ -427,11 +431,11 @@
       err.textContent = 'Kérjük, írd be a neved.';
       return $('nameInput').focus();
     }
+    if (email && !EMAIL_RE.test(email)) {
+      err.textContent = 'Ez nem tűnik érvényes e-mail címnek.';
+      return $('emailInput').focus();
+    }
     if (askEmail() !== 'off') {
-      if (email && !EMAIL_RE.test(email)) {
-        err.textContent = 'Ez nem tűnik érvényes e-mail címnek.';
-        return $('emailInput').focus();
-      }
       if (!email && askEmail() === 'required') {
         err.textContent = 'Az e-mail cím megadása kötelező, erre küldjük el a képeket.';
         return $('emailInput').focus();
@@ -443,12 +447,10 @@
         return;
       }
     }
-    guestName = name || guestName;
-    if (askEmail() !== 'off') {
-      guestEmail = email;
-      store.set('ek-email', email);
-    }
-    store.set('ek-name', guestName);
+    if (name || detailsBack) guestName = name;
+    if (askEmail() !== 'off' || detailsBack) guestEmail = email;
+    if (askEmail() !== 'off') store.set('ek-email', email);
+    if (guestName) store.set('ek-name', guestName);
     store.set(emailDoneKey(), '1');
     if (!detailsBack) {
       syncGuest();

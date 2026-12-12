@@ -16,6 +16,7 @@
  *   addPhoto(eventId, photo)              -> { id }
  *   listPhotos(eventId)                   -> Photo[]  ({ id, name, guestName, deviceId, createdAt })
  *   getPhoto(eventId, photoId)            -> { stream, mime } | null
+ *   deletePhoto(eventId, photoId)         -> true | false (nem volt ilyen)
  *
  * Event: { id, title, maxShots, visibility: 'organizer'|'guests', active, askName, askEmail, preview, code?,
  *          createdAt, storageUrl? }

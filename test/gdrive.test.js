@@ -167,6 +167,16 @@ test('Google Drive adapter – hamis Drive-val', async () => {
     assert.equal((await s.listPhotos('evt12345')).length, 1, 'a vendégfájl nem jelenik meg képként');
     assert.equal((await s.listPhotos('evt12345'))[0].deviceId, 'dev-aaaaaa');
 
+    // Kép törlése: másik esemény nevében nem megy; a sajátjából a kukába kerül, és a keret felszabadul
+    assert.equal(await s.deletePhoto('evt99999', id), false);
+    assert.equal(await s.deletePhoto('evt12345', id), true);
+    assert.equal(drive.files.get(id).trashed, true, 'nem végleges törlés, hanem Drive-kuka');
+    assert.equal((await s.listPhotos('evt12345')).length, 0);
+    assert.equal(await s.countPhotosByDevice('evt12345', 'dev-aaaaaa'), 0);
+    assert.equal(await s.getPhoto('evt12345', id), null);
+    assert.equal(await s.deletePhoto('evt12345', id), false, 'kétszer nem törölhető');
+    assert.equal(await s.deletePhoto('evt12345', 'nincs-ilyen'), false);
+
     // Törlés: a mappa a kukába kerül, utána az esemény nem található
     await s.deleteEvent('evt99999');
     assert.equal(await s.getEvent('evt99999'), null);

@@ -374,6 +374,22 @@ function create(google) {
       }));
     },
 
+    async deletePhoto(eventId, photoId) {
+      const fid = await folderId(eventId);
+      let meta;
+      try {
+        meta = await call(`${API}/files/${encodeURIComponent(photoId)}`, { query: { fields: 'id, parents, trashed' } });
+      } catch (err) {
+        if (err.status === 404) return false;
+        throw err;
+      }
+      if (meta.trashed || !(meta.parents || []).includes(fid)) return false;
+      // Nem végleges: a szervező Drive-kukájába kerül (30 napig visszaállítható)
+      await call(`${API}/files/${encodeURIComponent(photoId)}`, { method: 'PATCH', query: { fields: 'id' }, json: { trashed: true } });
+      photoParent.delete(photoId);
+      return true;
+    },
+
     async getPhoto(eventId, photoId) {
       const fid = await folderId(eventId);
       // Ellenőrizzük, hogy a kép tényleg ehhez az eseményhez tartozik

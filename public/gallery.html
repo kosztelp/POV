@@ -14,6 +14,10 @@
     </a>
     <h1 id="title">Galéria</h1>
     <p class="muted" id="info"></p>
+    <div class="filters hidden" id="filters">
+      <button type="button" class="secondary" id="fAll">Összes kép</button>
+      <button type="button" class="secondary" id="fMine">Saját képeim</button>
+    </div>
     <div class="grid" id="grid"></div>
   </main>
   <div class="lightbox hidden" id="lightbox">
@@ -22,17 +26,23 @@
     <div class="row">
       <button class="secondary" id="lbPrev">‹</button>
       <a class="btn" id="lbDownload" download>Letöltés</a>
+      <button class="danger hidden" id="lbDelete">Törlés</button>
       <button class="secondary" id="lbClose">Bezárás</button>
       <button class="secondary" id="lbNext">›</button>
     </div>
   </div>
+  <div class="toast hidden" id="toast" role="status"></div>
   <script>
   'use strict';
   (async () => {
     const $ = (id) => document.getElementById(id);
     const eventId = location.pathname.split('/')[2];
     $('backCam').href = `/e/${eventId}`;
-    const res = await fetch(`/api/events/${eventId}/photos`);
+    let device = '';
+    try { device = localStorage.getItem(`ek-device-${eventId}`) || ''; } catch { /* privát mód */ }
+    const dq = device ? `?device=${encodeURIComponent(device)}` : '';
+
+    const res = await fetch(`/api/events/${eventId}/photos${dq}`);
     if (res.status === 403) {
       $('info').textContent = 'Ennél az eseménynél a képeket csak a szervezők látják.';
       return;
@@ -41,47 +51,125 @@
       $('info').textContent = res.status === 404 ? 'Nincs ilyen esemény.' : 'Hiba történt, próbáld újra később.';
       return;
     }
-    const { event, photos } = await res.json();
+    const data = await res.json();
+    const event = data.event;
+    let photos = data.photos;
+    const onlyMine = data.scope === 'mine';
+    let filter = onlyMine ? 'mine' : 'all';
     document.title = event.title;
-    $('title').textContent = event.title;
-    $('info').textContent = photos.length ? `${photos.length} kép` : 'Még nincs feltöltött kép.';
+    $('title').textContent = onlyMine ? 'Saját képeid' : event.title;
 
-    const src = (p) => `/api/events/${eventId}/photos/${encodeURIComponent(p.id)}`;
+    const src = (p) => `/api/events/${eventId}/photos/${encodeURIComponent(p.id)}${dq}`;
+    const shown = () => (filter === 'mine' ? photos.filter((p) => p.mine) : photos);
     let current = -1;
 
-    photos.forEach((p, i) => {
-      const a = document.createElement('a');
-      a.href = src(p);
-      const img = document.createElement('img');
-      img.loading = 'lazy';
-      img.decoding = 'async';
-      img.src = src(p);
-      img.alt = p.guestName ? `Készítette: ${p.guestName}` : 'Fotó';
-      a.append(img);
-      a.addEventListener('click', (e) => { e.preventDefault(); open(i); });
-      $('grid').append(a);
-    });
+    function info() {
+      const list = shown();
+      const mineCount = photos.filter((p) => p.mine).length;
+      if (onlyMine) {
+        $('info').textContent = list.length
+          ? `${event.title} · ${list.length} kép · ezeket csak te és a szervező látjátok`
+          : `${event.title} · még nincs feltöltött képed`;
+      } else {
+        $('info').textContent = photos.length ? `${photos.length} kép` + (mineCount ? ` · ebből ${mineCount} a tiéd` : '') : 'Még nincs feltöltött kép.';
+      }
+      $('filters').classList.toggle('hidden', onlyMine || !mineCount);
+      $('fAll').classList.toggle('active', filter === 'all');
+      $('fMine').classList.toggle('active', filter === 'mine');
+    }
+
+    function render() {
+      $('grid').replaceChildren();
+      shown().forEach((p, i) => {
+        const tile = document.createElement('div');
+        tile.className = 'tile';
+        const a = document.createElement('a');
+        a.href = src(p);
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.src = src(p);
+        img.alt = p.guestName ? `Készítette: ${p.guestName}` : 'Fotó';
+        a.append(img);
+        a.addEventListener('click', (e) => { e.preventDefault(); open(i); });
+        tile.append(a);
+        if (p.canDelete) {
+          const del = document.createElement('button');
+          del.className = 'tile-del';
+          del.type = 'button';
+          del.title = 'Kép törlése';
+          del.setAttribute('aria-label', 'Kép törlése');
+          del.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+          del.addEventListener('click', () => remove(p));
+          tile.append(del);
+        }
+        $('grid').append(tile);
+      });
+      info();
+    }
 
     function open(i) {
-      current = (i + photos.length) % photos.length;
-      const p = photos[current];
+      const list = shown();
+      if (!list.length) return close();
+      current = (i + list.length) % list.length;
+      const p = list[current];
       $('lbImg').src = src(p);
       $('lbDownload').href = src(p);
       $('lbDownload').setAttribute('download', p.name);
       const when = new Date(p.createdAt).toLocaleString('hu-HU');
-      $('lbMeta').textContent = (p.guestName ? `${p.guestName} · ` : '') + when;
+      $('lbMeta').textContent = (p.mine ? 'A te képed · ' : p.guestName ? `${p.guestName} · ` : '') + when;
+      $('lbDelete').classList.toggle('hidden', !p.canDelete);
       $('lightbox').classList.remove('hidden');
     }
     const close = () => $('lightbox').classList.add('hidden');
+
+    let toastTimer;
+    function toast(text) {
+      $('toast').textContent = text;
+      $('toast').classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 3500);
+    }
+
+    async function remove(p) {
+      const q = p.mine
+        ? 'Törlöd ezt a képet? Nem lehet visszavonni, de a helyére újat készíthetsz.'
+        : 'Törlöd ezt a képet (szervezőként)? A Drive kukájából 30 napig visszaállítható.';
+      if (!confirm(q)) return;
+      let r;
+      try {
+        r = await fetch(`/api/events/${eventId}/photos/${encodeURIComponent(p.id)}`, {
+          method: 'DELETE',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ device }),
+        });
+      } catch {
+        return toast('Nincs internet – próbáld újra.');
+      }
+      if (!r.ok && r.status !== 404) return toast('Nem sikerült törölni, próbáld újra.');
+      const d = await r.json().catch(() => ({}));
+      photos = photos.filter((x) => x.id !== p.id);
+      const wasOpen = !$('lightbox').classList.contains('hidden');
+      render();
+      if (wasOpen) open(current);
+      toast(p.mine && typeof d.remaining === 'number'
+        ? `Kép törölve. Még ${d.remaining} képet készíthetsz.`
+        : 'Kép törölve.');
+    }
+
     $('lbClose').onclick = close;
     $('lbPrev').onclick = () => open(current - 1);
     $('lbNext').onclick = () => open(current + 1);
+    $('lbDelete').onclick = () => { const p = shown()[current]; if (p) remove(p); };
+    $('fAll').onclick = () => { filter = 'all'; render(); };
+    $('fMine').onclick = () => { filter = 'mine'; render(); };
     document.addEventListener('keydown', (e) => {
       if ($('lightbox').classList.contains('hidden')) return;
       if (e.key === 'Escape') close();
       if (e.key === 'ArrowLeft') open(current - 1);
       if (e.key === 'ArrowRight') open(current + 1);
     });
+    render();
   })();
   </script>
 </body>

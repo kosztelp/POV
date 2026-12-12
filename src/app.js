@@ -214,10 +214,8 @@ function createApp(storage) {
     if (ID_RE.test(device)) {
       used = await storage.countPhotosByDevice(ev.id, device);
       // A vendég a saját (esetleg a szervező által javított) adatait látja – az eszközazonosító csak az ő telefonján van meg
-      if (ev.askName || (ev.askEmail || 'off') !== 'off') {
-        const g = (await storage.getGuests(ev.id)).find((x) => x.device === device);
-        if (g) guest = { name: g.name || '', email: g.email || '' };
-      }
+      const g = (await storage.getGuests(ev.id)).find((x) => x.device === device);
+      if (g) guest = { name: g.name || '', email: g.email || '' };
     }
     res.json({
       ...publicEvent(ev),
@@ -295,9 +293,9 @@ function createApp(storage) {
       const existing = guests.find((g) => g.device === device);
       if (!existing && !name && !email) return;
       if (existing) {
-        existing.name = name || existing.name;
-        // a vendég törölheti is a saját címét (ha az esemény kér e-mailt)
-        if ((ev.askEmail || 'off') !== 'off') existing.email = email;
+        // név: kötelező nevet nem lehet üresre törölni; a saját e-mail cím törölhető
+        if (name || !ev.askName) existing.name = name;
+        existing.email = email;
         existing.updatedAt = now;
       } else {
         if (guests.length >= 5000) return;
@@ -308,25 +306,61 @@ function createApp(storage) {
     res.json({ ok: true });
   });
 
+  // Képlista: ha a galéria látható (vagy szervező), mindenki képe; különben csak a saját képeid.
+  // Az eszközazonosítót soha nem adjuk ki, csak azt, hogy a kép a tiéd-e (mine).
   app.get('/api/events/:id/photos', async (req, res) => {
     const ev = await loadEvent(req, res);
     if (!ev) return;
-    if (!canView(req, ev)) return res.status(403).json({ error: 'private' });
-    const photos = await storage.listPhotos(ev.id);
-    res.json({ event: publicEvent(ev), photos: photos.reverse() });
+    const device = String(req.query.device || '');
+    const validDevice = ID_RE.test(device);
+    const all = canView(req, ev);
+    if (!all && !validDevice) return res.status(403).json({ error: 'private' });
+    const isAdmin = auth.isAdmin(req);
+    const photos = (await storage.listPhotos(ev.id))
+      .filter((p) => all || p.deviceId === device)
+      .map((p) => {
+        const mine = validDevice && p.deviceId === device;
+        return { id: p.id, name: p.name, guestName: p.guestName, createdAt: p.createdAt, mine, canDelete: mine || isAdmin };
+      });
+    res.json({ event: publicEvent(ev), scope: all ? 'all' : 'mine', photos: photos.reverse() });
   });
+
+  async function findPhoto(ev, photoId) {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(photoId)) return null;
+    return (await storage.listPhotos(ev.id)).find((p) => p.id === photoId) || null;
+  }
 
   app.get('/api/events/:id/photos/:photoId', async (req, res) => {
     const ev = await loadEvent(req, res);
     if (!ev) return;
-    if (!canView(req, ev)) return res.status(403).json({ error: 'private' });
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(req.params.photoId)) return res.status(404).end();
+    if (!canView(req, ev)) {
+      // privát galéria: csak a saját képedet nézheted meg
+      const device = String(req.query.device || '');
+      const p = ID_RE.test(device) ? await findPhoto(ev, req.params.photoId) : null;
+      if (!p || p.deviceId !== device) return res.status(403).json({ error: 'private' });
+    }
     const photo = await storage.getPhoto(ev.id, req.params.photoId);
     if (!photo) return res.status(404).end();
     res.setHeader('Content-Type', photo.mime);
     res.setHeader('Cache-Control', 'private, max-age=86400');
     photo.stream.on('error', () => res.destroy());
     photo.stream.pipe(res);
+  });
+
+  // Kép törlése: a vendég a saját képét (a helye felszabadul), a szervező bármelyiket
+  app.delete('/api/events/:id/photos/:photoId', express.json({ limit: '1kb' }), async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    const device = String((req.body && req.body.device) || '');
+    const isAdmin = auth.isAdmin(req);
+    if (!isAdmin && !ID_RE.test(device)) return res.status(403).json({ error: 'forbidden' });
+    const p = await findPhoto(ev, req.params.photoId);
+    if (!p) return res.status(404).json({ error: 'not_found' });
+    if (!isAdmin && p.deviceId !== device) return res.status(403).json({ error: 'forbidden' });
+    await withLock(`${ev.id}:${p.deviceId || 'x'}`, () => storage.deletePhoto(ev.id, p.id));
+    const used = ID_RE.test(device) ? await storage.countPhotosByDevice(ev.id, device) : 0;
+    res.json({ ok: true, remaining: Math.max(0, ev.maxShots - used) });
   });
 
   // ---------- Szervezői API ----------

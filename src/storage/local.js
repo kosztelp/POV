@@ -119,6 +119,15 @@ function create(dataDir) {
       return list.map(({ id, name, guestName, deviceId, createdAt }) => ({ id, name, guestName, deviceId, createdAt }));
     },
 
+    async deletePhoto(eventId, photoId) {
+      const list = await readJson(indexFile(eventId), []);
+      const p = list.find((x) => x.id === photoId);
+      if (!p) return false;
+      await writeJson(indexFile(eventId), list.filter((x) => x.id !== photoId));
+      await fsp.rm(path.join(eventDir(eventId), 'photos', p.file), { force: true });
+      return true;
+    },
+
     async getPhoto(eventId, photoId) {
       const list = await readJson(indexFile(eventId), []);
       const p = list.find((x) => x.id === photoId);

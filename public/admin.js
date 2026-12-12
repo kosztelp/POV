@@ -216,7 +216,7 @@
     // Vendégek (név, e-mail): darabszám, másolás, CSV-export
     const guestInfo = h('span', { class: 'muted' }, 'Vendéglista betöltése…');
     const guestNum = h('b', { class: 'big-num' }, '–');
-    const emailNum = h('span', {}, '');
+    const emailNum = h('b', { class: 'big-num' }, '–');
     const copyBtn = h('button', { type: 'button', class: 'secondary', disabled: true }, icon('copy'), 'E-mail címek másolása');
     let emails = [];
     const guestList = h('div', { class: 'guest-list' });
@@ -228,7 +228,7 @@
     const loadGuests = () => api(`/api/admin/events/${ev.id}/guests`).then((d) => {
       emails = d.emails;
       guestNum.textContent = d.guests.length;
-      emailNum.textContent = `${emails.length} e-mail cím`;
+      emailNum.textContent = emails.length;
       guestInfo.textContent = '';
       copyBtn.disabled = emails.length === 0;
       renderGuests(d.guests);
@@ -356,14 +356,17 @@
                 h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/qr.png` }, icon('download'), 'QR (PNG)'))))),
         h('section', { class: 'panel' },
           h('h3', {}, 'Képek'),
-          h('p', { class: 'stat' }, photoNum, h('span', {}, 'kép feltöltve')),
+          h('div', { class: 'stats' },
+            h('div', { class: 'stat-tile' }, photoNum, h('span', { class: 'stat-label' }, 'feltöltött kép'))),
           h('div', { class: 'row' },
             h('a', { class: 'btn secondary', href: `/e/${ev.id}` }, icon('camera'), 'Kamera'),
             h('a', { class: 'btn secondary', href: `/e/${ev.id}/galeria` }, icon('images'), 'Galéria'),
             ev.storageUrl ? h('a', { class: 'btn secondary drive-btn', href: ev.storageUrl, target: '_blank', rel: 'noopener' }, icon('drive'), 'Google Drive') : null)),
         h('section', { class: 'panel' },
           h('h3', {}, 'Vendégek'),
-          h('p', { class: 'stat' }, guestNum, h('span', {}, 'vendég adott meg adatot · ', emailNum)),
+          h('div', { class: 'stats' },
+            h('div', { class: 'stat-tile' }, guestNum, h('span', { class: 'stat-label' }, 'vendég adott meg adatot')),
+            h('div', { class: 'stat-tile' }, emailNum, h('span', { class: 'stat-label' }, 'e-mail cím'))),
           h('div', { class: 'row' },
             copyBtn,
             h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/guests.csv` }, icon('download'), 'Vendéglista (CSV)')),
