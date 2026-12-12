@@ -170,3 +170,62 @@ body.camera { position: fixed; inset: 0; overflow: hidden; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0 16px; }
 .error { color: var(--danger); }
 code.link { word-break: break-all; background: #0c0c0b; padding: .3em .5em; border-radius: 6px; display: inline-block; }
+
+/* ---------- Esemény kártya (admin) ---------- */
+.ico { display: inline-flex; width: 18px; height: 18px; flex-shrink: 0; }
+.ico svg { width: 100%; height: 100%; }
+.btn .ico, button .ico { margin-right: 7px; vertical-align: -3px; }
+.event-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.event-top h2 { margin: 0; font-size: 1.3rem; }
+.event-top .live-row { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 9px; border-radius: 999px;
+  background: #2a2724; border: 1px solid var(--line); font-size: .86rem; color: var(--fg);
+}
+.chip .ico { width: 16px; height: 16px; color: var(--accent); }
+.chip.off { color: var(--muted); }
+.chip.off .ico { color: var(--muted); }
+.panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.panel { background: #232120; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.panel.share { grid-column: 1 / -1; }
+.panel h3 {
+  margin: 0 0 10px; font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+}
+.panel .row { gap: 8px; }
+.panel .btn, .panel button { display: inline-flex; align-items: center; }
+.share-body { display: flex; gap: 18px; align-items: flex-start; }
+.share-body .qr { width: 150px; height: 150px; flex-shrink: 0; }
+.share-info { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.share-info p { margin: 0; }
+.share-info code.link { overflow-wrap: anywhere; align-self: flex-start; }
+.stat { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; color: var(--muted); }
+.big-num { font-size: 2rem; line-height: 1; color: var(--fg); font-variant-numeric: tabular-nums; }
+.drive-btn .ico { width: 19px; height: 17px; }
+@media (max-width: 640px) {
+  .panels { grid-template-columns: 1fr; }
+  .share-body { flex-direction: column; align-items: stretch; }
+  .share-body .qr { align-self: center; }
+}
+.event-card { position: relative; }
+.event-card .event-top { padding-right: 52px; }
+.gear-btn {
+  position: absolute; top: 12px; right: 12px; width: 42px; height: 42px; padding: 9px; border-radius: 50%;
+  background: transparent; color: var(--muted); border: 1px solid transparent; transition: color .2s, background .2s, transform .3s;
+}
+.gear-btn .ico { width: 100%; height: 100%; margin: 0; }
+.gear-btn:hover { color: var(--fg); background: #2a2724; }
+.gear-btn.active { color: var(--accent); background: #2a2724; border-color: var(--line); transform: rotate(45deg); }
+.settings { background: #232120; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 14px; }
+.settings-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.settings-head h3 { margin: 0; font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.settings-head button { padding: 6px 14px; }
+.link-box { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; max-width: 100%;
+  background: #0c0c0b; border-radius: 8px; padding: 3px 3px 3px 0; }
+.link-box code.link { background: none; padding: .3em .6em; }
+.copy-icon { width: 34px; height: 34px; padding: 7px; border-radius: 7px; background: #2a2724; color: var(--fg); border: 1px solid var(--line); flex-shrink: 0; }
+.copy-icon .ico { width: 100%; height: 100%; margin: 0; }
+.copy-icon:hover { background: #34302c; }
+.copy-icon.done { color: #4cc35a; border-color: #3f7a45; }
+.copied { color: #4cc35a; font-size: .82rem; padding-right: 6px; }
+.copied:empty { display: none; }

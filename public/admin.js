@@ -18,6 +18,33 @@
     return el;
   }
 
+  // Egyszerű vonalas ikonok (saját rajz), és a Drive háromszög-jele
+  const ICONS = {
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.5 0 4 1.6 4.5 4.5"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    eye: '<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-7 8-7s7 2.5 8 7"/>',
+    images: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+    download: '<path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/>',
+    copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+    check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    gear: '<path d="M19.0 10.3 L21.5 10.6 L21.5 13.4 L19.0 13.7 L18.2 15.7 L19.7 17.7 L17.7 19.7 L15.7 18.2 L13.7 19.0 L13.4 21.5 L10.6 21.5 L10.3 19.0 L8.3 18.2 L6.3 19.7 L4.3 17.7 L5.8 15.7 L5.0 13.7 L2.5 13.4 L2.5 10.6 L5.0 10.3 L5.8 8.3 L4.3 6.3 L6.3 4.3 L8.3 5.8 L10.3 5.0 L10.6 2.5 L13.4 2.5 L13.7 5.0 L15.7 5.8 L17.7 4.3 L19.7 6.3 L18.2 8.3Z"/><circle cx="12" cy="12" r="3.2"/>',
+    drive: '<path fill="#00ac47" stroke="none" d="M8 0l4 7-8 14-4-7z"/><path fill="#ffba00" stroke="none" d="M8 0h8l8 14h-8z"/><path fill="#2684fc" stroke="none" d="M4 21l4-7h16l-4 7z"/>',
+  };
+  function icon(name) {
+    const span = document.createElement('span');
+    span.className = 'ico';
+    const vb = name === 'drive' ? '0 0 24 21' : '0 0 24 24';
+    // statikus, saját ikonkészlet – nincs benne felhasználói adat
+    span.innerHTML = `<svg viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+    return span;
+  }
+
   async function api(path, opts = {}) {
     const res = await fetch(path, {
       ...opts,
@@ -100,8 +127,8 @@
       qr.innerHTML = svg;
     });
 
-    const count = h('span', { class: 'muted' }, '');
-    api(`/api/admin/events/${ev.id}`).then((d) => { count.textContent = `${d.photoCount} kép feltöltve`; }).catch(() => {});
+    const photoNum = h('b', { class: 'big-num' }, '–');
+    api(`/api/admin/events/${ev.id}`).then((d) => { photoNum.textContent = d.photoCount; }).catch(() => {});
 
     const form = h('form', { class: 'form-grid' },
       h('div', {}, h('label', {}, 'Név'), h('input', { name: 'title', value: ev.title, maxlength: 80, required: true })),
@@ -188,11 +215,9 @@
 
     // Vendégek (név, e-mail): darabszám, másolás, CSV-export
     const guestInfo = h('span', { class: 'muted' }, 'Vendéglista betöltése…');
-    const copyBtn = h('button', { type: 'button', class: 'secondary', disabled: true }, 'E-mail címek másolása');
-    const guestRow = h('div', { class: 'row', style: 'margin-top:10px' },
-      copyBtn,
-      h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/guests.csv` }, 'Vendéglista letöltése (CSV)'),
-      guestInfo);
+    const guestNum = h('b', { class: 'big-num' }, '–');
+    const emailNum = h('span', {}, '');
+    const copyBtn = h('button', { type: 'button', class: 'secondary', disabled: true }, icon('copy'), 'E-mail címek másolása');
     let emails = [];
     const guestList = h('div', { class: 'guest-list' });
     const guestEditor = h('details', { class: 'guest-editor' },
@@ -202,10 +227,13 @@
       guestList);
     const loadGuests = () => api(`/api/admin/events/${ev.id}/guests`).then((d) => {
       emails = d.emails;
-      guestInfo.textContent = `${d.guests.length} vendég adott meg adatot · ${emails.length} e-mail cím`;
+      guestNum.textContent = d.guests.length;
+      emailNum.textContent = `${emails.length} e-mail cím`;
+      guestInfo.textContent = '';
       copyBtn.disabled = emails.length === 0;
       renderGuests(d.guests);
     }).catch(() => { guestInfo.textContent = 'A vendéglistát nem sikerült betölteni.'; });
+    guestInfo.className = 'muted small';
 
     function guestLine(g) {
       const isNew = !g;
@@ -259,39 +287,50 @@
         prompt('Másold ki a címeket:', emails.join(', '));
       }
     });
-    const previewLabel = ev.preview === false ? ' · előnézet nélkül' : ' · előnézettel';
-    const emailLabel = { off: '', optional: ' · e-mailt kér (nem kötelező)', required: ' · e-mailt kér (kötelező)' }[ev.askEmail || 'off'];
+    const chip = (ico, text, off) => h('span', { class: off ? 'chip off' : 'chip' }, icon(ico), text);
+    const chips = h('div', { class: 'chips' },
+      chip('camera', `${ev.maxShots} kép / vendég`),
+      ev.visibility === 'guests' ? chip('users', 'A vendégek is látják') : chip('lock', 'Csak te látod'),
+      ev.preview === false ? chip('bolt', 'Előnézet nélkül') : chip('eye', 'Előnézettel'),
+      chip('user', ev.askName ? 'Nevet kér' : 'Nevet nem kér', !ev.askName),
+      chip('mail', { off: 'E-mailt nem kér', optional: 'E-mail: nem kötelező', required: 'E-mail: kötelező' }[ev.askEmail || 'off'],
+        (ev.askEmail || 'off') === 'off'));
+    const copied = h('span', { class: 'copied', 'aria-live': 'polite' });
+    const copyBtnLink = h('button', { type: 'button', class: 'copy-icon', title: 'Link másolása', 'aria-label': 'Link másolása' }, icon('copy'));
+    copyBtnLink.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(ev.url);
+      } catch {
+        return prompt('Másold ki a linket:', ev.url);
+      }
+      copyBtnLink.replaceChildren(icon('check'));
+      copyBtnLink.classList.add('done');
+      copied.textContent = 'Kimásolva';
+      setTimeout(() => {
+        copyBtnLink.replaceChildren(icon('copy'));
+        copyBtnLink.classList.remove('done');
+        copied.textContent = '';
+      }, 1800);
+    });
 
-    return h('div', { class: 'card' },
-      h('div', { class: 'event-head' },
-        h('div', {},
-          h('h2', {}, ev.title),
-          h('div', { class: 'live-row' }, toggle, toggleMsg),
-          h('p', { class: 'muted' },
-            `${ev.maxShots} kép / vendég · `,
-            ev.visibility === 'guests' ? 'a vendégek is látják' : 'csak te látod', previewLabel, emailLabel, ' · ', count),
-          h('p', {}, h('code', { class: 'link' }, ev.url)),
-          h('p', {}, 'Csatlakozási kód: ',
-            ev.code ? h('b', { class: 'join-code' }, ev.code) : h('span', { class: 'muted' }, 'nincs (a Beállításoknál adhatsz meg)'),
-            ev.code ? h('span', { class: 'muted' }, ` · a kezdőlapon (${new URL(ev.url).host}) beírva is működik`) : null),
-          urlWarning(ev.url),
-          h('div', { class: 'row' },
-            h('button', { type: 'button', class: 'secondary', onclick: () => navigator.clipboard.writeText(ev.url) }, 'Link másolása'),
-            h('a', { class: 'btn secondary', href: `/e/${ev.id}` }, 'Kamera'),
-            h('a', { class: 'btn secondary', href: `/e/${ev.id}/galeria` }, 'Galéria'),
-            ev.storageUrl ? h('a', { class: 'btn secondary', href: ev.storageUrl, target: '_blank', rel: 'noopener' }, 'Drive mappa') : null,
-          ),
-          h('div', { class: 'row', style: 'margin-top:10px' },
-            h('a', { class: 'btn', href: `${ADMIN_BASE}/nyomtatas/${ev.id}`, target: '_blank' }, 'Nyomtatható kártya'),
-            h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/qr.png` }, 'QR letöltése (PNG)'),
-          ),
-          guestRow,
-          guestEditor,
-        ),
-        qr,
-      ),
-      h('details', { style: 'margin-top:12px' },
-        h('summary', {}, 'Beállítások módosítása'),
+    const gearBtn = h('button', {
+      type: 'button', class: 'gear-btn', title: 'Beállítások', 'aria-label': 'Beállítások', 'aria-expanded': 'false',
+      'aria-controls': `settings-${ev.id}`, onclick: () => toggleSettings(),
+    }, icon('gear'));
+    function toggleSettings(open) {
+      const box = document.getElementById(`settings-${ev.id}`);
+      const show = open ?? box.classList.contains('hidden');
+      box.classList.toggle('hidden', !show);
+      gearBtn.classList.toggle('active', show);
+      gearBtn.setAttribute('aria-expanded', String(show));
+    }
+
+    return h('div', { class: 'card event-card' },
+      gearBtn,
+      h('div', { class: 'event-top' }, h('h2', {}, ev.title), h('div', { class: 'live-row' }, toggle, toggleMsg)),
+      h('div', { class: 'settings hidden', id: `settings-${ev.id}` },
+        h('div', { class: 'settings-head' }, h('h3', {}, 'Beállítások'),
+          h('button', { type: 'button', class: 'secondary', onclick: () => toggleSettings(false) }, 'Bezárás')),
         form,
         h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { type: 'button', onclick: save }, 'Mentés'), saveMsg),
         h('div', { class: 'row', style: 'margin-top:18px;padding-top:14px;border-top:1px solid var(--line)' },
@@ -300,6 +339,36 @@
             ? 'A Drive-mappa a képekkel együtt a Drive kukájába kerül (30 napig visszaállítható).'
             : 'Az esemény és a képei véglegesen törlődnek a gépről.')),
       ),
+      chips,
+      urlWarning(ev.url),
+      h('div', { class: 'panels' },
+        h('section', { class: 'panel share' },
+          h('h3', {}, 'Megosztás'),
+          h('div', { class: 'share-body' },
+            qr,
+            h('div', { class: 'share-info' },
+              h('div', { class: 'link-box' }, h('code', { class: 'link' }, ev.url), copyBtnLink, copied),
+              h('p', { class: 'code-line' }, 'Csatlakozási kód: ',
+                ev.code ? h('b', { class: 'join-code' }, ev.code) : h('span', { class: 'muted' }, 'nincs')),
+              ev.code ? h('p', { class: 'muted small' }, `A vendég a ${new URL(ev.url).host} oldalon beírva is csatlakozhat.`) : null,
+              h('div', { class: 'row' },
+                h('a', { class: 'btn', href: `${ADMIN_BASE}/nyomtatas/${ev.id}`, target: '_blank' }, icon('print'), 'Nyomtatható kártya'),
+                h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/qr.png` }, icon('download'), 'QR (PNG)'))))),
+        h('section', { class: 'panel' },
+          h('h3', {}, 'Képek'),
+          h('p', { class: 'stat' }, photoNum, h('span', {}, 'kép feltöltve')),
+          h('div', { class: 'row' },
+            h('a', { class: 'btn secondary', href: `/e/${ev.id}` }, icon('camera'), 'Kamera'),
+            h('a', { class: 'btn secondary', href: `/e/${ev.id}/galeria` }, icon('images'), 'Galéria'),
+            ev.storageUrl ? h('a', { class: 'btn secondary drive-btn', href: ev.storageUrl, target: '_blank', rel: 'noopener' }, icon('drive'), 'Google Drive') : null)),
+        h('section', { class: 'panel' },
+          h('h3', {}, 'Vendégek'),
+          h('p', { class: 'stat' }, guestNum, h('span', {}, 'vendég adott meg adatot · ', emailNum)),
+          h('div', { class: 'row' },
+            copyBtn,
+            h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/guests.csv` }, icon('download'), 'Vendéglista (CSV)')),
+          guestInfo,
+          guestEditor)),
     );
   }
 
