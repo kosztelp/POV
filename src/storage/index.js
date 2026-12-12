@@ -17,7 +17,7 @@
  *   listPhotos(eventId)                   -> Photo[]  ({ id, name, guestName, deviceId, createdAt })
  *   getPhoto(eventId, photoId)            -> { stream, mime } | null
  *
- * Event: { id, title, maxShots, visibility: 'organizer'|'guests', active, askName,
+ * Event: { id, title, maxShots, visibility: 'organizer'|'guests', active, askName, askEmail, preview, code?,
  *          createdAt, storageUrl? }
  */
 

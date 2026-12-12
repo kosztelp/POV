@@ -112,8 +112,8 @@
           h('option', { value: 'organizer', selected: ev.visibility === 'organizer' }, 'Csak a szervező'),
           h('option', { value: 'guests', selected: ev.visibility === 'guests' }, 'A vendégek is'))),
       h('div', {},
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'active', checked: ev.active }), 'Fotózás nyitva'),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'askName', checked: ev.askName }), 'Név bekérése')),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'askName', checked: ev.askName }), 'Név bekérése'),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'preview', checked: ev.preview !== false }), 'Előnézet, újrafotózás')),
       h('div', {}, h('label', {}, 'E-mail cím bekérése'),
         h('select', { name: 'askEmail' },
           h('option', { value: 'off', selected: (ev.askEmail || 'off') === 'off' }, 'Ne kérje'),
@@ -131,8 +131,8 @@
             title: f.get('title'),
             maxShots: Number(f.get('maxShots')),
             visibility: f.get('visibility'),
-            active: f.get('active') === 'on',
             askName: f.get('askName') === 'on',
+            preview: f.get('preview') === 'on',
             askEmail: f.get('askEmail'),
             code: f.get('code'),
           },
@@ -143,6 +143,30 @@
         saveMsg.textContent = `Hiba: ${(err.data && err.data.error) || err.message}`;
       }
     };
+
+    // Fotózás nyitva / szünetel – egy kattintással a kártya tetején
+    const toggleMsg = h('span', { class: 'muted small' });
+    const toggle = h('button', {
+      type: 'button', role: 'switch', 'aria-checked': String(!!ev.active),
+      class: ev.active ? 'live-toggle on' : 'live-toggle',
+      title: ev.active ? 'Kattints a szüneteltetéshez' : 'Kattints a fotózás indításához',
+    },
+    h('span', { class: 'live-track' }, h('span', { class: 'live-knob' })),
+    h('span', { class: 'live-text' },
+      h('b', {}, ev.active ? 'Fotózás folyamatban' : 'Fotózás szünetel'),
+      h('small', {}, ev.active ? 'A vendégek most tudnak fotózni' : 'A vendégek most nem tudnak fotózni')));
+    toggle.addEventListener('click', async () => {
+      if (ev.active && !confirm(`Szünetelteted a fotózást („${ev.title}”)?\nA vendégek addig nem tudnak képet feltölteni, amíg újra el nem indítod.`)) return;
+      toggle.disabled = true;
+      toggleMsg.textContent = 'Mentés…';
+      try {
+        await api(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { active: !ev.active } });
+        loadEvents();
+      } catch (err) {
+        toggle.disabled = false;
+        toggleMsg.textContent = `Hiba: ${err.message}`;
+      }
+    });
 
     const remove = async () => {
       const typed = prompt(
@@ -170,11 +194,63 @@
       h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/guests.csv` }, 'Vendéglista letöltése (CSV)'),
       guestInfo);
     let emails = [];
-    api(`/api/admin/events/${ev.id}/guests`).then((d) => {
+    const guestList = h('div', { class: 'guest-list' });
+    const guestEditor = h('details', { class: 'guest-editor' },
+      h('summary', {}, 'Vendéglista megtekintése és javítása'),
+      h('p', { class: 'muted small' }, 'Ha valaki elírta a nevét vagy az e-mail címét, itt kijavíthatod. ' +
+        'Olyan vendéget is felvehetsz, aki nem adta meg az adatait (pl. utólag elkérted).'),
+      guestList);
+    const loadGuests = () => api(`/api/admin/events/${ev.id}/guests`).then((d) => {
       emails = d.emails;
       guestInfo.textContent = `${d.guests.length} vendég adott meg adatot · ${emails.length} e-mail cím`;
       copyBtn.disabled = emails.length === 0;
+      renderGuests(d.guests);
     }).catch(() => { guestInfo.textContent = 'A vendéglistát nem sikerült betölteni.'; });
+
+    function guestLine(g) {
+      const isNew = !g;
+      g = g || { name: '', email: '', photos: 0 };
+      const name = h('input', { value: g.name, maxlength: 40, placeholder: 'Név', 'aria-label': 'Név' });
+      const email = h('input', { value: g.email, type: 'email', maxlength: 254, placeholder: 'E-mail cím', 'aria-label': 'E-mail cím' });
+      const msg = h('span', { class: 'muted small guest-msg' });
+      const saveBtn = h('button', { type: 'button', class: isNew ? '' : 'secondary', disabled: !isNew }, isNew ? 'Hozzáadás' : 'Mentés');
+      const changed = () => { saveBtn.disabled = !isNew && name.value.trim() === g.name && email.value.trim() === g.email; msg.textContent = ''; };
+      name.addEventListener('input', changed);
+      email.addEventListener('input', changed);
+      saveBtn.addEventListener('click', async () => {
+        msg.textContent = 'Mentés…';
+        try {
+          const body = { name: name.value, email: email.value };
+          if (isNew) await api(`/api/admin/events/${ev.id}/guests`, { method: 'POST', body });
+          else await api(`/api/admin/events/${ev.id}/guests/${encodeURIComponent(g.id)}`, { method: 'PATCH', body });
+          await loadGuests();
+        } catch (err) {
+          msg.textContent = `Hiba: ${err.message}`;
+        }
+      });
+      const actions = [saveBtn];
+      if (!isNew) {
+        actions.push(h('button', {
+          type: 'button', class: 'danger', onclick: async () => {
+            if (!confirm(`Törlöd a vendéglistáról: ${g.name || g.email}?\n(A képei megmaradnak.)`)) return;
+            try {
+              await api(`/api/admin/events/${ev.id}/guests/${encodeURIComponent(g.id)}`, { method: 'DELETE' });
+              await loadGuests();
+            } catch (err) { msg.textContent = `Hiba: ${err.message}`; }
+          },
+        }, 'Törlés'));
+      }
+      const info = isNew ? 'Új vendég' : `${g.photos} kép${g.manual ? ' · kézzel felvéve' : ''}`;
+      return h('div', { class: isNew ? 'guest-line new' : 'guest-line' },
+        name, email, h('span', { class: 'muted small guest-info' }, info), h('div', { class: 'guest-actions' }, actions), msg);
+    }
+
+    function renderGuests(guests) {
+      guestList.replaceChildren(
+        ...(guests.length ? guests.map((g) => guestLine(g)) : [h('p', { class: 'muted' }, 'Még senki nem adott meg adatot.')]),
+        guestLine(null));
+    }
+    loadGuests();
     copyBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(emails.join(', '));
@@ -183,15 +259,17 @@
         prompt('Másold ki a címeket:', emails.join(', '));
       }
     });
+    const previewLabel = ev.preview === false ? ' · előnézet nélkül' : ' · előnézettel';
     const emailLabel = { off: '', optional: ' · e-mailt kér (nem kötelező)', required: ' · e-mailt kér (kötelező)' }[ev.askEmail || 'off'];
 
     return h('div', { class: 'card' },
       h('div', { class: 'event-head' },
         h('div', {},
-          h('h2', {}, ev.title, ' ', h('span', { class: ev.active ? 'badge' : 'badge off' }, ev.active ? 'nyitva' : 'lezárva')),
+          h('h2', {}, ev.title),
+          h('div', { class: 'live-row' }, toggle, toggleMsg),
           h('p', { class: 'muted' },
             `${ev.maxShots} kép / vendég · `,
-            ev.visibility === 'guests' ? 'a vendégek is látják' : 'csak te látod', emailLabel, ' · ', count),
+            ev.visibility === 'guests' ? 'a vendégek is látják' : 'csak te látod', previewLabel, emailLabel, ' · ', count),
           h('p', {}, h('code', { class: 'link' }, ev.url)),
           h('p', {}, 'Csatlakozási kód: ',
             ev.code ? h('b', { class: 'join-code' }, ev.code) : h('span', { class: 'muted' }, 'nincs (a Beállításoknál adhatsz meg)'),
@@ -208,6 +286,7 @@
             h('a', { class: 'btn secondary', href: `/api/admin/events/${ev.id}/qr.png` }, 'QR letöltése (PNG)'),
           ),
           guestRow,
+          guestEditor,
         ),
         qr,
       ),
@@ -254,6 +333,7 @@
           maxShots: Number(f.get('maxShots')),
           visibility: f.get('visibility'),
           askName: f.get('askName') === 'on',
+          preview: f.get('preview') === 'on',
           askEmail: f.get('askEmail'),
           ...(f.get('code') ? { code: f.get('code') } : {}),
         },

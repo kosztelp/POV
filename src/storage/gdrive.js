@@ -20,7 +20,7 @@ const crypto = require('node:crypto');
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
-const SETTINGS_KEYS = ['maxShots', 'visibility', 'active', 'askName', 'askEmail', 'createdAt'];
+const SETTINGS_KEYS = ['maxShots', 'visibility', 'active', 'askName', 'askEmail', 'preview', 'createdAt'];
 const GUESTS_FILE_NAME = 'Vendégek (név, e-mail).json';
 
 // Drive keresőkifejezésbe kerülő érték escape-elése
@@ -150,6 +150,7 @@ function create(google) {
       visibility: settings.visibility ?? 'organizer',
       active: settings.active ?? true,
       askName: settings.askName ?? false,
+      preview: settings.preview ?? true,
       askEmail: settings.askEmail ?? 'off',
       createdAt: settings.createdAt ?? '',
       code: f.appProperties.ekCode || '',

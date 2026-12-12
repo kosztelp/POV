@@ -228,6 +228,57 @@ test('e-mail bekérés, vendéglista és CSV-export', async () => {
   assert.equal((await admin(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { askEmail: 'mindig' } })).status, 400);
 });
 
+test('vendéglista szerkesztése az admin felületen', async () => {
+  const ev = await (await admin('/api/admin/events', { method: 'POST', body: { title: 'Javítás', askEmail: 'optional' } })).json();
+  await fetch(`${base}/api/events/${ev.id}/guest`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ device: 'device-e1e1e1e1', name: 'Kati', email: 'kati@gmial.com' }),
+  });
+  const list = async () => (await (await admin(`/api/admin/events/${ev.id}/guests`)).json()).guests;
+  const [g] = await list();
+  assert.ok(g.id);
+  const url = `/api/admin/events/${ev.id}/guests/${g.id}`;
+
+  // Vendég (bejelentkezés nélkül) nem szerkeszthet
+  assert.equal((await fetch(`${base}${url}`, { method: 'DELETE' })).status, 401);
+
+  // Elírt e-mail javítása
+  assert.equal((await admin(url, { method: 'PATCH', body: { name: 'Kovács Kati', email: 'Kati@Gmail.com' } })).status, 200);
+  let rows = await list();
+  assert.equal(rows[0].name, 'Kovács Kati');
+  assert.equal(rows[0].email, 'kati@gmail.com');
+  // Hibás cím / üres sor / ismeretlen vendég
+  assert.equal((await admin(url, { method: 'PATCH', body: { name: 'K', email: 'rossz' } })).status, 400);
+  assert.equal((await admin(url, { method: 'PATCH', body: { name: '', email: '' } })).status, 400);
+  assert.equal((await admin(`/api/admin/events/${ev.id}/guests/nincs-ilyen-1`, { method: 'PATCH', body: { name: 'X' } })).status, 404);
+
+  // Kézi hozzáadás
+  assert.equal((await admin(`/api/admin/events/${ev.id}/guests`, { method: 'POST', body: { name: 'Nagyi', email: 'nagyi@example.com' } })).status, 200);
+  rows = await list();
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].manual, true);
+  const csv = await (await admin(`/api/admin/events/${ev.id}/guests.csv`)).text();
+  assert.match(csv, /"Nagyi";"nagyi@example\.com"/);
+
+  // Törlés
+  assert.equal((await admin(url, { method: 'DELETE' })).status, 200);
+  rows = await list();
+  assert.deepEqual(rows.map((r) => r.name), ['Nagyi']);
+});
+
+test('előnézet beállítása', async () => {
+  const ev = await (await admin('/api/admin/events', { method: 'POST', body: { title: 'Előnézet' } })).json();
+  assert.equal(ev.preview, true, 'alapból be van kapcsolva');
+  const pub = async () => (await (await fetch(`${base}/api/events/${ev.id}`)).json()).preview;
+  assert.equal(await pub(), true);
+  await admin(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { preview: false } });
+  assert.equal(await pub(), false);
+  // Más beállítás módosítása nem kapcsolja vissza
+  await admin(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { maxShots: 5 } });
+  assert.equal(await pub(), false);
+});
+
 test('hibás beállítások elutasítása', async () => {
   const res = await admin('/api/admin/events', { method: 'POST', body: { title: '', maxShots: 0 } });
   assert.equal(res.status, 400);

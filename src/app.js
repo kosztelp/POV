@@ -75,7 +75,7 @@ function stamp(d = new Date()) {
 
 function publicEvent(ev) {
   const { id, title, maxShots, visibility, active, askName, code } = ev;
-  return { id, title, maxShots, visibility, active, askName, askEmail: ev.askEmail || 'off', code: code || '' };
+  return { id, title, maxShots, visibility, active, askName, askEmail: ev.askEmail || 'off', preview: ev.preview !== false, code: code || '' };
 }
 
 function validateSettings(body, { partial }) {
@@ -103,6 +103,7 @@ function validateSettings(body, { partial }) {
   }
   if (body.active !== undefined || !partial) out.active = body.active === undefined ? true : !!body.active;
   if (body.askName !== undefined || !partial) out.askName = !!body.askName;
+  if (body.preview !== undefined || !partial) out.preview = body.preview === undefined ? true : !!body.preview;
   if (body.askEmail !== undefined || !partial) {
     const v = body.askEmail ?? 'off';
     if (!ASK_EMAIL.includes(v)) errors.push('Érvénytelen e-mail beállítás.');
@@ -382,7 +383,10 @@ function createApp(storage) {
     const counts = new Map();
     for (const p of photos) if (p.deviceId) counts.set(p.deviceId, (counts.get(p.deviceId) || 0) + 1);
     return guests
-      .map((g) => ({ name: g.name || '', email: g.email || '', photos: counts.get(g.device) || 0, createdAt: g.createdAt }))
+      .map((g) => ({
+        id: g.device, name: g.name || '', email: g.email || '', photos: counts.get(g.device) || 0,
+        createdAt: g.createdAt, manual: !!g.manual,
+      }))
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   }
 
@@ -392,6 +396,61 @@ function createApp(storage) {
     const rows = await guestRows(ev);
     const emails = [...new Set(rows.map((r) => r.email).filter(Boolean))];
     res.json({ guests: rows, emails });
+  });
+
+  // Vendéglista szerkesztése az admin felületen (elírt név/e-mail javítása, törlés, kézi hozzáadás)
+  function guestInput(body) {
+    const name = cleanName(body && body.name);
+    const email = cleanEmail(body && body.email);
+    if (email && !EMAIL_RE.test(email)) return { error: 'Ez nem tűnik érvényes e-mail címnek.' };
+    if (!name && !email) return { error: 'Adj meg legalább egy nevet vagy e-mail címet.' };
+    return { name, email };
+  }
+
+  app.post('/api/admin/events/:id/guests', auth.requireAdmin, express.json({ limit: '4kb' }), async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    const input = guestInput(req.body);
+    if (input.error) return res.status(400).json({ error: input.error });
+    const now = new Date().toISOString();
+    const guest = { device: `kezi-${crypto.randomBytes(9).toString('base64url')}`, ...input, createdAt: now, updatedAt: now, manual: true };
+    const ok = await withLock(`guests:${ev.id}`, async () => {
+      const guests = await storage.getGuests(ev.id);
+      if (guests.length >= 5000) return false;
+      guests.push(guest);
+      await storage.saveGuests(ev.id, guests);
+      return true;
+    });
+    if (!ok) return res.status(400).json({ error: 'Túl sok vendég.' });
+    res.json({ ok: true, id: guest.device });
+  });
+
+  app.patch('/api/admin/events/:id/guests/:guestId', auth.requireAdmin, express.json({ limit: '4kb' }), async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    const input = guestInput(req.body);
+    if (input.error) return res.status(400).json({ error: input.error });
+    const found = await withLock(`guests:${ev.id}`, async () => {
+      const guests = await storage.getGuests(ev.id);
+      const g = guests.find((x) => x.device === req.params.guestId);
+      if (!g) return false;
+      Object.assign(g, input, { updatedAt: new Date().toISOString() });
+      await storage.saveGuests(ev.id, guests);
+      return true;
+    });
+    if (!found) return res.status(404).json({ error: 'Nincs ilyen vendég (lehet, hogy közben törölték).' });
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/admin/events/:id/guests/:guestId', auth.requireAdmin, async (req, res) => {
+    const ev = await loadEvent(req, res);
+    if (!ev) return;
+    await withLock(`guests:${ev.id}`, async () => {
+      const guests = await storage.getGuests(ev.id);
+      const rest = guests.filter((x) => x.device !== req.params.guestId);
+      if (rest.length !== guests.length) await storage.saveGuests(ev.id, rest);
+    });
+    res.json({ ok: true });
   });
 
   app.get('/api/admin/events/:id/guests.csv', auth.requireAdmin, async (req, res) => {

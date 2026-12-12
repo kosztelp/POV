@@ -130,6 +130,9 @@ test('Google Drive adapter – hamis Drive-val', async () => {
     assert.equal(updated.visibility, 'guests');
     assert.equal(updated.title, 'Új név');
     assert.equal(updated.askName, true);
+    assert.equal(updated.preview, true, 'régi eseménynél (nincs mentve) alapból bekapcsolva');
+    await s.updateEvent('evt12345', { preview: false });
+    assert.equal((await s.getEvent('evt12345')).preview, false, 'az előnézet beállítása a Drive-ra mentődik');
 
     const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from([0, 13, 10, 45, 45, 255, 128])]);
     const { id } = await s.addPhoto('evt12345', {

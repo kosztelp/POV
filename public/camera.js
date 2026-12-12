@@ -173,7 +173,23 @@
     flash.classList.add('go');
     if (navigator.vibrate) navigator.vibrate(30);
     const blob = await drawScaled(video, w, h);
-    if (blob) showPreview(blob);
+    if (blob) await take(blob);
+  }
+
+  // Előnézet bekapcsolva: a vendég dönt; kikapcsolva: azonnal feltöltjük
+  async function take(blob) {
+    if (ev && ev.preview === false) {
+      await enqueue(blob);
+      if (!started && !closed && remaining() > 0) fileSent();
+    } else {
+      showPreview(blob);
+    }
+  }
+
+  function fileSent() {
+    message('Kép elküldve', `Még ${remaining()} képet készíthetsz.`, [
+      { label: 'Újabb fotó', onClick: () => $('fileInput').click() },
+    ]);
   }
 
   // ---------- Előnézet ----------
@@ -202,11 +218,7 @@
     const { blob } = preview;
     discardPreview();
     await enqueue(blob);
-    if (!started && !closed && remaining() > 0) {
-      message('Kép elküldve', `Még ${remaining()} képet készíthetsz.`, [
-        { label: 'Újabb fotó', onClick: () => $('fileInput').click() },
-      ]);
-    }
+    if (!started && !closed && remaining() > 0) fileSent();
   }
 
   function retake() {
@@ -225,7 +237,7 @@
       /* nem tudtuk dekódolni (pl. HEIC) – eredeti fájl megy fel */
     }
     $('fileInput').value = '';
-    showPreview(blob);
+    await take(blob);
   }
 
   // ---------- Feltöltés ----------
@@ -280,9 +292,15 @@
     const data = await res.json().catch(() => ({}));
     if (typeof data.remaining === 'number') serverRemaining = data.remaining + 0;
     if (res.status === 403) {
+      // Szünetel: a még fel nem töltött képek a telefonon maradnak, és újraindításkor feltöltődnek
       closed = true;
       stopCamera();
-      message('A fotózás lezárult', 'A szervező lezárta az eseményt, ezért több kép már nem tölthető fel.', galleryAction());
+      discardPreview();
+      message('A fotózás most szünetel',
+        'A szervező szüneteltette vagy lezárta a fotózást, ezért most nem tölthető fel kép. ' +
+        'A már elkészült képeid megmaradnak ezen a telefonon: ha a fotózás újraindul, nyisd meg újra ezt az oldalt, és feltöltődnek.',
+        [{ label: 'Újratöltés', onClick: () => location.reload() }, ...galleryAction()]);
+      return true;
     }
     await UploadQueue.remove(item.clientId);
     // a szerver által visszaadott "remaining" már tartalmazza ezt a képet
@@ -315,7 +333,8 @@
 
     if (!ev.active) {
       closed = true;
-      return message('A fotózás lezárult', 'Ennél az eseménynél már nem lehet képeket feltölteni.', galleryAction());
+      return message('A fotózás most szünetel', 'Ennél az eseménynél most nem lehet képeket feltölteni. Ha a szervező újraindítja, töltsd újra az oldalt.', [
+        { label: 'Újratöltés', onClick: () => location.reload() }, ...galleryAction()]);
     }
     if (pending) pump();
     if (remaining() <= 0) return render();
@@ -430,7 +449,7 @@
 
   window.addEventListener('online', pump);
   window.addEventListener('beforeunload', (e) => {
-    if (pending > 0) e.preventDefault();
+    if (pending > 0 && !closed) e.preventDefault();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) stopCamera();
