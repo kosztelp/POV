@@ -279,6 +279,35 @@ test('előnézet beállítása', async () => {
   assert.equal(await pub(), false);
 });
 
+test('a vendég módosíthatja a saját adatait', async () => {
+  const ev = await (await admin('/api/admin/events', { method: 'POST', body: { title: 'Saját', askName: true, askEmail: 'optional' } })).json();
+  const dev = 'device-s1s1s1s1';
+  const guest = (body) => fetch(`${base}/api/events/${ev.id}/guest`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device: dev, ...body }),
+  });
+  const mine = async (d = dev) => (await (await fetch(`${base}/api/events/${ev.id}?device=${d}`)).json()).guest;
+  assert.equal(await mine(), null);
+  await guest({ name: 'Kati', email: 'kati@gmial.com' });
+  assert.deepEqual(await mine(), { name: 'Kati', email: 'kati@gmial.com' });
+  // javítás
+  await guest({ name: 'Kovács Kati', email: 'kati@gmail.com' });
+  assert.deepEqual(await mine(), { name: 'Kovács Kati', email: 'kati@gmail.com' });
+  // a cím törölhető
+  await guest({ name: 'Kovács Kati', email: '' });
+  assert.deepEqual(await mine(), { name: 'Kovács Kati', email: '' });
+  // más eszköz nem látja
+  assert.equal(await mine('device-masik00'), null);
+  const rows = (await (await admin(`/api/admin/events/${ev.id}/guests`)).json()).guests;
+  assert.equal(rows.length, 1);
+});
+
+test('a böngésző nem használ elavult fájlokat', async () => {
+  for (const u of ['/static/camera.js', '/static/admin.js', '/']) {
+    const r = await fetch(`${base}${u}`);
+    assert.equal(r.headers.get('cache-control'), 'no-cache', u);
+  }
+});
+
 test('hibás beállítások elutasítása', async () => {
   const res = await admin('/api/admin/events', { method: 'POST', body: { title: '', maxShots: 0 } });
   assert.equal(res.status, 400);

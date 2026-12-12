@@ -83,6 +83,16 @@
     return actions;
   }
 
+  // A vendég bármikor javíthatja a saját nevét / e-mail címét
+  const hasDetails = () => !!ev && (ev.askName || askEmail() !== 'off');
+  function detailsLabel() {
+    if (ev.askName && askEmail() !== 'off') return 'Név, e-mail cím módosítása';
+    return ev.askName ? 'Név módosítása' : 'E-mail cím módosítása';
+  }
+  function detailsAction(back) {
+    return hasDetails() ? [{ label: detailsLabel(), secondary: true, onClick: () => showDetails(back) }] : [];
+  }
+
   // Kilépés a kamerából: leállítjuk, és megmutatjuk, mennyi kép maradt
   function pause() {
     discardPreview();
@@ -92,7 +102,7 @@
       'Szünet',
       `Még ${remaining()} képet készíthetsz. Bármikor folytathatod – a QR-kódot újra beolvasva is, a megmaradt képeid megmaradnak.` +
         (pending > 0 ? ' A képeid feltöltése még folyamatban van, ezt az oldalt ne zárd be, amíg be nem fejeződik.' : ''),
-      [{ label: 'Fotózás folytatása', onClick: startCamera }, ...galleryAction()]
+      [{ label: 'Fotózás folytatása', onClick: startCamera }, ...detailsAction(pause), ...galleryAction()]
     );
   }
 
@@ -103,7 +113,7 @@
       ev.visibility === 'guests'
         ? 'Köszönjük! Minden képed feltöltődött. A közös galériában megnézheted a többiek fotóit is.'
         : 'Köszönjük! Minden képed feltöltődött, és a szervezőkhöz került.',
-      galleryAction()
+      [...galleryAction(), ...detailsAction(showDone)]
     );
   }
 
@@ -339,6 +349,7 @@
     if (pending) pump();
     if (remaining() <= 0) return render();
 
+    adoptServerGuest();
     syncGuest();
     if (needsDetails()) return showDetails();
     showStart();
@@ -350,6 +361,19 @@
   const guestSentKey = () => `ek-guest-sent-${eventId}`;
   const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
 
+  // Ha a szerveren már van adatunk (pl. a szervező kijavította), azt használjuk
+  function adoptServerGuest() {
+    if (!ev.guest) return;
+    if (ev.guest.name) guestName = ev.guest.name;
+    if (askEmail() !== 'off') guestEmail = ev.guest.email;
+    store.set(guestSentKey(), sentData());
+    if (guestEmail || askEmail() === 'optional') store.set(emailDoneKey(), '1');
+  }
+
+  function sentData() {
+    return JSON.stringify({ name: guestName, email: askEmail() !== 'off' ? guestEmail : '' });
+  }
+
   function needsDetails() {
     if (ev.askName && !guestName) return true;
     if (askEmail() === 'required' && !guestEmail) return true;
@@ -357,8 +381,13 @@
     return false;
   }
 
-  function showDetails() {
-    $('nameTitle').textContent = ev.title;
+  let detailsBack = null; // módosításnál ide térünk vissza
+  function showDetails(back = null) {
+    detailsBack = typeof back === 'function' ? back : null;
+    const editing = !!detailsBack;
+    $('nameTitle').textContent = editing ? 'Adataid' : ev.title;
+    $('detailsSubmit').textContent = editing ? 'Mentés' : 'Indulhat a fotózás';
+    $('cancelDetails').classList.toggle('hidden', !editing);
     $('nameRow').classList.toggle('hidden', !ev.askName);
     $('emailRow').classList.toggle('hidden', askEmail() === 'off');
     $('emailOptional').classList.toggle('hidden', askEmail() !== 'optional');
@@ -373,8 +402,9 @@
 
   // A vendég adatait elküldjük a szervezőnek (újrapróbálja a következő megnyitáskor, ha nem sikerült)
   async function syncGuest() {
-    const data = JSON.stringify({ name: guestName, email: ev.askEmail && ev.askEmail !== 'off' ? guestEmail : '' });
-    if ((!guestName && !guestEmail) || store.get(guestSentKey()) === data) return;
+    const data = sentData();
+    if (store.get(guestSentKey()) === data) return true;
+    if (!guestName && !guestEmail && !store.get(guestSentKey())) return true;
     try {
       const res = await fetch(`/api/events/${eventId}/guest`, {
         method: 'POST',
@@ -382,12 +412,13 @@
         body: JSON.stringify({ device: deviceId, ...JSON.parse(data) }),
       });
       if (res.ok) store.set(guestSentKey(), data);
+      return res.ok;
     } catch {
-      /* később újrapróbáljuk */
+      return false; // később újrapróbáljuk
     }
   }
 
-  function submitDetails(skipEmail = false) {
+  async function submitDetails(skipEmail = false) {
     const name = $('nameInput').value.trim().slice(0, 40);
     const email = $('emailInput').value.trim().toLowerCase();
     const err = $('detailsError');
@@ -413,12 +444,26 @@
       }
     }
     guestName = name || guestName;
-    guestEmail = email;
+    if (askEmail() !== 'off') {
+      guestEmail = email;
+      store.set('ek-email', email);
+    }
     store.set('ek-name', guestName);
-    if (email) store.set('ek-email', email);
     store.set(emailDoneKey(), '1');
-    syncGuest();
-    showStart();
+    if (!detailsBack) {
+      syncGuest();
+      return showStart();
+    }
+    $('detailsSubmit').disabled = true;
+    const ok = await syncGuest();
+    $('detailsSubmit').disabled = false;
+    if (!ok) {
+      err.textContent = 'Most nem sikerült elküldeni (nincs internet?). Elmentettük, és később automatikusan elküldjük.';
+      $('skipEmail').classList.add('hidden');
+      setTimeout(detailsBack, 2500);
+      return;
+    }
+    detailsBack();
   }
 
   function showStart() {
@@ -428,6 +473,9 @@
       (ev.visibility === 'guests'
         ? 'A képek a közös galériába kerülnek.'
         : 'A képeket csak a szervezők látják.');
+    const edit = $('editDetails');
+    edit.classList.toggle('hidden', !hasDetails());
+    if (hasDetails()) edit.textContent = detailsLabel();
     show('startBox');
   }
 
@@ -436,6 +484,8 @@
     submitDetails(false);
   });
   $('skipEmail').addEventListener('click', () => submitDetails(true));
+  $('cancelDetails').addEventListener('click', () => detailsBack && detailsBack());
+  $('editDetails').addEventListener('click', () => showDetails(showStart));
   $('startBtn').addEventListener('click', startCamera);
   $('close').addEventListener('click', pause);
   $('shutter').addEventListener('click', shoot);

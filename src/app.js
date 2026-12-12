@@ -166,7 +166,7 @@ function createApp(storage) {
   }
 
   // ---------- Oldalak ----------
-  const page = (file) => (req, res) => res.sendFile(path.join(PUBLIC, file));
+  const page = (file) => (req, res) => res.sendFile(path.join(PUBLIC, file), { headers: { 'Cache-Control': 'no-cache' } });
   app.get('/', page('index.html'));
   app.get(config.adminPath, page('admin.html'));
   // A kezdőlapi „Szervező vagy?” link ide mutat, és a szervezői oldalra irányít
@@ -175,7 +175,8 @@ function createApp(storage) {
   app.get(`${config.adminPath}/nyomtatas/:id`, page('print.html'));
   app.get('/e/:id', page('camera.html'));
   app.get('/e/:id/galeria', page('gallery.html'));
-  app.use('/static', express.static(PUBLIC, { maxAge: '1h' }));
+  // no-cache: a böngésző minden betöltéskor rákérdez (ETag), így frissítés után azonnal az új verzió fut
+  app.use('/static', express.static(PUBLIC, { cacheControl: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 
   app.get('/api/app', (req, res) => res.json({ appName: config.appName, contactEmail: config.contactEmail }));
 
@@ -209,13 +210,22 @@ function createApp(storage) {
     if (!ev) return;
     const device = String(req.query.device || '');
     let used = 0;
-    if (ID_RE.test(device)) used = await storage.countPhotosByDevice(ev.id, device);
+    let guest = null;
+    if (ID_RE.test(device)) {
+      used = await storage.countPhotosByDevice(ev.id, device);
+      // A vendég a saját (esetleg a szervező által javított) adatait látja – az eszközazonosító csak az ő telefonján van meg
+      if (ev.askName || (ev.askEmail || 'off') !== 'off') {
+        const g = (await storage.getGuests(ev.id)).find((x) => x.device === device);
+        if (g) guest = { name: g.name || '', email: g.email || '' };
+      }
+    }
     res.json({
       ...publicEvent(ev),
       used,
       remaining: Math.max(0, ev.maxShots - used),
       canViewGallery: ev.visibility === 'guests' || auth.isAdmin(req),
       isAdmin: auth.isAdmin(req),
+      guest,
       ...(auth.isAdmin(req) ? { adminPath: config.adminPath } : {}),
     });
   });
@@ -278,15 +288,16 @@ function createApp(storage) {
     const email = cleanEmail(body.email);
     if (email && !EMAIL_RE.test(email)) return res.status(400).json({ error: 'bad_email' });
     if ((ev.askEmail || 'off') === 'required' && !email) return res.status(400).json({ error: 'email_required' });
-    if (!name && !email) return res.json({ ok: true });
 
     await withLock(`guests:${ev.id}`, async () => {
       const guests = await storage.getGuests(ev.id);
       const now = new Date().toISOString();
       const existing = guests.find((g) => g.device === device);
+      if (!existing && !name && !email) return;
       if (existing) {
         existing.name = name || existing.name;
-        existing.email = email || existing.email;
+        // a vendég törölheti is a saját címét (ha az esemény kér e-mailt)
+        if ((ev.askEmail || 'off') !== 'off') existing.email = email;
         existing.updatedAt = now;
       } else {
         if (guests.length >= 5000) return;
