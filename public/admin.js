@@ -87,6 +87,26 @@
     return null;
   }
 
+  const CODE_HELP = 'A vendégek a kezdőlapon ezt a kódot beírva is a kamerához jutnak, ha nem működik a QR-kód. 4–12 betű vagy szám. Ha üresen hagyod, az app automatikusan ad egyet. A kód később is módosítható.';
+
+  function codeField(ev) {
+    const help = h('p', { class: 'help full hidden' }, CODE_HELP);
+    const btn = h('button', { type: 'button', class: 'info-btn', 'aria-label': 'Mi ez?', 'aria-expanded': 'false' }, 'i');
+    btn.addEventListener('click', () => toggleHelp(btn, help));
+    // A súgó külön rácselem, hogy teljes szélességben a mezők alatt jelenjen meg
+    return [
+      h('div', {},
+        h('label', {}, 'Csatlakozási kód ', btn),
+        h('input', { name: 'code', value: ev.code || '', maxlength: 12, placeholder: 'nem kötelező, pl. ANNA26', class: 'code-field' })),
+      help,
+    ];
+  }
+
+  function toggleHelp(btn, help) {
+    const open = help.classList.toggle('hidden') === false;
+    btn.setAttribute('aria-expanded', String(open));
+  }
+
   function eventCard(ev) {
     const qr = h('div', { class: 'qr' });
     fetch(`/api/admin/events/${ev.id}/qr.svg`).then((r) => r.text()).then((svg) => {
@@ -99,7 +119,7 @@
 
     const form = h('form', { class: 'form-grid' },
       h('div', {}, h('label', {}, 'Név'), h('input', { name: 'title', value: ev.title, maxlength: 80, required: true })),
-      h('div', {}, h('label', {}, 'Csatlakozási kód'), h('input', { name: 'code', value: ev.code || '', maxlength: 12, style: 'text-transform:uppercase' })),
+      codeField(ev),
       h('div', {}, h('label', {}, 'Képek / vendég'), h('input', { name: 'maxShots', type: 'number', min: 1, max: 100, value: ev.maxShots })),
       h('div', {}, h('label', {}, 'Láthatóság'),
         h('select', { name: 'visibility' },
@@ -228,6 +248,10 @@
         ? errorText(err, 'Nem sikerült létrehozni')
         : err.data && err.data.error ? err.data.error : `Hiba: ${err.message}`;
     }
+  });
+
+  document.querySelectorAll('.info-btn[data-help]').forEach((btn) => {
+    btn.addEventListener('click', () => toggleHelp(btn, document.getElementById(btn.dataset.help)));
   });
 
   async function init() {

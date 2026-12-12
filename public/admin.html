@@ -37,9 +37,10 @@
             <input id="c_max" name="maxShots" type="number" min="1" max="100" value="10" required>
           </div>
           <div>
-            <label for="c_code">Csatlakozási kód (nem kötelező)</label>
-            <input id="c_code" name="code" maxlength="12" placeholder="pl. ANNA26 – üresen hagyva automatikus"
-                   style="text-transform:uppercase">
+            <label for="c_code">Csatlakozási kód
+              <button type="button" class="info-btn" data-help="help_code" aria-label="Mi ez?" aria-expanded="false">i</button>
+            </label>
+            <input id="c_code" name="code" maxlength="12" placeholder="nem kötelező, pl. ANNA26" class="code-field">
           </div>
           <div>
             <label for="c_vis">Ki láthatja a képeket?</label>
@@ -48,6 +49,7 @@
               <option value="guests">A vendégek is (közös galéria)</option>
             </select>
           </div>
+          <p class="help full hidden" id="help_code">A vendégek a kezdőlapon ezt a kódot beírva is a kamerához jutnak, ha nem működik a QR-kód. 4–12 betű vagy szám. Ha üresen hagyod, az app automatikusan ad egyet. A kód később is módosítható.</p>
         </div>
         <label class="check"><input type="checkbox" name="askName"> Kérje be a vendég nevét</label>
         <p class="error" id="createError"></p>
