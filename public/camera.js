@@ -208,9 +208,11 @@
     $('previewImg').src = preview.url;
     const left = remaining() - 1;
     $('previewText').textContent = left > 0
-      ? `Tetszik? Ha megtartod, még ${left} képed marad. Ha nem, készíts újat – az nem számít bele.`
-      : 'Ez az utolsó képed. Tetszik? Ha nem, készíts újat – az nem számít bele.';
+      ? `Tetszik? Ha nem, fotózz újat – az nem számít bele. (Megtartva még ${left} képed marad.)`
+      : 'Ez az utolsó képed. Tetszik? Ha nem, fotózz újat – az nem számít bele.';
     $('previewBox').classList.remove('hidden');
+    // a kép pontosan a gombsor fölött végződjön (a szöveg hossza / safe-area miatt változhat)
+    $('previewBox').style.setProperty('--preview-bar', `${document.querySelector('.preview-bar').offsetHeight}px`);
     render();
     $('keep').focus();
   }

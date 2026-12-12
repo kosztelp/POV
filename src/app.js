@@ -320,11 +320,12 @@ function createApp(storage) {
     const validDevice = ID_RE.test(device);
     const all = canView(req, ev);
     if (!all && !validDevice) return res.status(403).json({ error: 'private' });
+    const isAdmin = auth.isAdmin(req);
     const photos = (await storage.listPhotos(ev.id))
       .filter((p) => all || p.deviceId === device)
       .map((p) => {
         const mine = validDevice && p.deviceId === device;
-        return { id: p.id, name: p.name, guestName: p.guestName, createdAt: p.createdAt, mine, canDelete: mine };
+        return { id: p.id, name: p.name, guestName: p.guestName, createdAt: p.createdAt, mine, canDelete: mine || isAdmin };
       });
     res.json({ event: publicEvent(ev), scope: all ? 'all' : 'mine', photos: photos.reverse() });
   });
@@ -352,18 +353,19 @@ function createApp(storage) {
     photo.stream.pipe(res);
   });
 
-  // Kép törlése: mindenki (a szervező is) csak a saját telefonjáról készült képet törölheti; a helye felszabadul
+  // Kép törlése: a vendég csak a saját képét (a helye felszabadul); a bejelentkezett szervező bármelyiket
   app.delete('/api/events/:id/photos/:photoId', express.json({ limit: '1kb' }), async (req, res) => {
     const ev = await loadEvent(req, res);
     if (!ev) return;
     const device = String((req.body && req.body.device) || '');
-    if (!ID_RE.test(device)) return res.status(403).json({ error: 'forbidden' });
+    const isAdmin = auth.isAdmin(req);
+    if (!isAdmin && !ID_RE.test(device)) return res.status(403).json({ error: 'forbidden' });
     const p = await findPhoto(ev, req.params.photoId);
     if (!p) return res.status(404).json({ error: 'not_found' });
-    if (p.deviceId !== device) return res.status(403).json({ error: 'forbidden' });
-    await withLock(`${ev.id}:${device}`, () => storage.deletePhoto(ev.id, p.id));
-    const used = await storage.countPhotosByDevice(ev.id, device);
-    res.json({ ok: true, remaining: Math.max(0, ev.maxShots - used) });
+    if (!isAdmin && p.deviceId !== device) return res.status(403).json({ error: 'forbidden' });
+    await withLock(`${ev.id}:${p.deviceId || 'x'}`, () => storage.deletePhoto(ev.id, p.id));
+    const used = ID_RE.test(device) ? await storage.countPhotosByDevice(ev.id, device) : 0;
+    res.json({ ok: true, mine: p.deviceId === device, remaining: Math.max(0, ev.maxShots - used) });
   });
 
   // ---------- Szervezői API ----------

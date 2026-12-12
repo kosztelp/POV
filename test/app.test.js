@@ -344,12 +344,11 @@ test('saját kép törlése a galériából', async () => {
   assert.equal(all.photos.filter((p) => p.canDelete).length, 2);
   assert.ok(all.photos.every((p) => !('deviceId' in p)));
 
-  // a szervező sem törölheti más képét (bejelentkezve sem)
-  assert.equal((await admin(`/api/events/${ev.id}/photos/${bPhoto}`, { method: 'DELETE', body: {} })).status, 403);
-  assert.equal((await admin(`/api/events/${ev.id}/photos/${bPhoto}`, { method: 'DELETE', body: { device: A } })).status, 403);
-  const adminView = await (await admin(`/api/events/${ev.id}/photos?device=${A}`)).json();
-  assert.equal(adminView.photos.filter((p) => p.canDelete).length, 2, 'szervezőként is csak a saját képeinél van törlés');
-  assert.equal((await (await admin(`/api/events/${ev.id}/photos`)).json()).photos.length, 3);
+  // a bejelentkezett szervező bármelyik képet törölheti
+  const adminView = await (await admin(`/api/events/${ev.id}/photos`)).json();
+  assert.ok(adminView.photos.every((p) => p.canDelete), 'szervezőnél minden képen van törlés');
+  assert.equal((await admin(`/api/events/${ev.id}/photos/${bPhoto}`, { method: 'DELETE', body: {} })).status, 200);
+  assert.equal((await (await admin(`/api/events/${ev.id}/photos`)).json()).photos.length, 2);
 });
 
 test('a böngésző nem használ elavult fájlokat', async () => {

@@ -132,8 +132,11 @@
     }
 
     async function remove(p) {
-      if (!p.mine) return;
-      if (!confirm('Törlöd ezt a képet? Nem lehet visszavonni, de a helyére újat készíthetsz.')) return;
+      if (!p.canDelete) return;
+      const q = p.mine
+        ? 'Törlöd ezt a képet? Nem lehet visszavonni, de a helyére újat készíthetsz.'
+        : `Szervezőként törlöd ezt a képet${p.guestName ? ` (készítette: ${p.guestName})` : ''}?`;
+      if (!confirm(q)) return;
       let r;
       try {
         r = await fetch(`/api/events/${eventId}/photos/${encodeURIComponent(p.id)}`, {
@@ -150,7 +153,7 @@
       const wasOpen = !$('lightbox').classList.contains('hidden');
       render();
       if (wasOpen) open(current);
-      toast(typeof d.remaining === 'number'
+      toast(p.mine && typeof d.remaining === 'number'
         ? `Kép törölve. Még ${d.remaining} képet készíthetsz.`
         : 'Kép törölve.');
     }
