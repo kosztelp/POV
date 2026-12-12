@@ -67,6 +67,11 @@ function create(dataDir) {
       return next;
     },
 
+    async findEventByCode(code) {
+      const events = await this.listEvents();
+      return events.find((e) => e.code === code) || null;
+    },
+
     async deleteEvent(id) {
       await fsp.rm(eventDir(id), { recursive: true, force: true });
     },

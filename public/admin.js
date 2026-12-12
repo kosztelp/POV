@@ -97,6 +97,7 @@
 
     const form = h('form', { class: 'form-grid' },
       h('div', {}, h('label', {}, 'Név'), h('input', { name: 'title', value: ev.title, maxlength: 80, required: true })),
+      h('div', {}, h('label', {}, 'Csatlakozási kód'), h('input', { name: 'code', value: ev.code || '', maxlength: 12, style: 'text-transform:uppercase' })),
       h('div', {}, h('label', {}, 'Képek / vendég'), h('input', { name: 'maxShots', type: 'number', min: 1, max: 100, value: ev.maxShots })),
       h('div', {}, h('label', {}, 'Láthatóság'),
         h('select', { name: 'visibility' },
@@ -119,12 +120,13 @@
             visibility: f.get('visibility'),
             active: f.get('active') === 'on',
             askName: f.get('askName') === 'on',
+            code: f.get('code'),
           },
         });
         saveMsg.textContent = 'Mentve ✓';
         loadEvents();
       } catch (err) {
-        saveMsg.textContent = `Hiba: ${err.message}`;
+        saveMsg.textContent = `Hiba: ${(err.data && err.data.error) || err.message}`;
       }
     };
 
@@ -154,6 +156,9 @@
             `${ev.maxShots} kép / vendég · `,
             ev.visibility === 'guests' ? 'a vendégek is látják' : 'csak te látod', ' · ', count),
           h('p', {}, h('code', { class: 'link' }, ev.url)),
+          h('p', {}, 'Csatlakozási kód: ',
+            ev.code ? h('b', { class: 'join-code' }, ev.code) : h('span', { class: 'muted' }, 'nincs (a Beállításoknál adhatsz meg)'),
+            ev.code ? h('span', { class: 'muted' }, ` · a kezdőlapon (${new URL(ev.url).host}) beírva is működik`) : null),
           urlWarning(ev.url),
           h('div', { class: 'row' },
             h('button', { type: 'button', class: 'secondary', onclick: () => navigator.clipboard.writeText(ev.url) }, 'Link másolása'),
@@ -211,6 +216,7 @@
           maxShots: Number(f.get('maxShots')),
           visibility: f.get('visibility'),
           askName: f.get('askName') === 'on',
+          ...(f.get('code') ? { code: f.get('code') } : {}),
         },
       });
       e.target.reset();

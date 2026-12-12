@@ -7,6 +7,7 @@
  *   getEvent(id)                          -> Event | null
  *   createEvent(event)                    -> Event
  *   updateEvent(id, patch)                -> Event
+ *   findEventByCode(code)                 -> Event | null
  *   deleteEvent(id)                       -> void  (Drive: a mappa a kukába kerül)
  *   countPhotosByDevice(eventId, device)  -> number
  *   hasPhoto(eventId, clientId)           -> boolean

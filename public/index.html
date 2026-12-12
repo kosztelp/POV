@@ -5,18 +5,70 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Eseménykamera</title>
   <link rel="stylesheet" href="/static/style.css">
+  <style>
+    .join { max-width: 420px; margin: 0 auto; padding-top: 14vh; text-align: center; }
+    .join h1 { font-size: 1.7rem; margin-bottom: .3em; }
+    .code-input { font-size: 1.8rem; text-align: center; letter-spacing: .25em; text-transform: uppercase;
+                  padding: .5em; margin: 18px 0 12px; font-variant-numeric: tabular-nums; }
+    .join button { width: 100%; font-size: 1.1rem; padding: .85em; }
+    .join .foot { margin-top: 40px; font-size: .9rem; }
+  </style>
 </head>
 <body>
-  <main class="page" style="max-width:520px;text-align:center;padding-top:15vh">
+  <main class="page join">
     <h1 id="name">Eseménykamera</h1>
-    <p class="muted">Olvasd be az eseményhez tartozó QR-kódot, és máris fotózhatsz.</p>
-    <p><a href="/admin">Szervező vagy? Belépés</a> · <a href="/adatvedelem">Adatvédelem</a></p>
+    <p class="muted">Írd be az esemény kódját, vagy olvasd be a QR-kódot a telefonod kamerájával.</p>
+    <form id="joinForm" autocomplete="off">
+      <label for="code" class="hidden">Esemény kódja</label>
+      <input id="code" class="code-input" maxlength="16" placeholder="KÓD" autocapitalize="characters"
+             autocorrect="off" spellcheck="false" inputmode="text" required>
+      <button type="submit" id="go">Mehet</button>
+      <p class="error" id="err"></p>
+    </form>
+    <p class="muted foot"><a href="/admin">Szervező vagy? Belépés</a> · <a href="/adatvedelem">Adatvédelem</a></p>
   </main>
   <script>
     fetch('/api/app').then((r) => r.json()).then((d) => {
       document.title = d.appName;
       document.getElementById('name').textContent = d.appName;
     }).catch(() => {});
+
+    const form = document.getElementById('joinForm');
+    const input = document.getElementById('code');
+    const err = document.getElementById('err');
+    const btn = document.getElementById('go');
+
+    async function join(code) {
+      err.textContent = '';
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/join/${encodeURIComponent(code)}`);
+        if (res.ok) {
+          const { id } = await res.json();
+          location.href = `/e/${id}`;
+          return;
+        }
+        err.textContent = res.status === 429
+          ? 'Túl sok próbálkozás, várj egy percet.'
+          : 'Nincs ilyen kódú esemény. Ellenőrizd, hogy jól írtad-e be.';
+      } catch {
+        err.textContent = 'Nincs internetkapcsolat, próbáld újra.';
+      }
+      btn.disabled = false;
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = input.value.trim();
+      if (code) join(code);
+    });
+
+    // Link is működik: https://<cím>/?kod=ANNA26
+    const fromUrl = new URLSearchParams(location.search).get('kod');
+    if (fromUrl) {
+      input.value = fromUrl;
+      join(fromUrl);
+    }
   </script>
 </body>
 </html>

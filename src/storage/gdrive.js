@@ -149,6 +149,7 @@ function create(google) {
       active: settings.active ?? true,
       askName: settings.askName ?? false,
       createdAt: settings.createdAt ?? '',
+      code: f.appProperties.ekCode || '',
       storageUrl: f.webViewLink,
     };
   }
@@ -206,7 +207,7 @@ function create(google) {
           mimeType: FOLDER,
           parents: [rid],
           description: settingsOf(event),
-          appProperties: { ekEvent: event.id },
+          appProperties: event.code ? { ekEvent: event.id, ekCode: event.code } : { ekEvent: event.id },
         },
       });
       folderCache.set(event.id, f.id);
@@ -220,8 +221,19 @@ function create(google) {
       const f = await call(`${API}/files/${encodeURIComponent(await folderId(id))}`, {
         method: 'PATCH',
         query: { fields: EVENT_FIELDS },
-        json: { name: next.title, description: settingsOf(next) },
+        json: { name: next.title, description: settingsOf(next), appProperties: { ekCode: next.code || null } },
       });
+      return folderToEvent(f);
+    },
+
+    async findEventByCode(code) {
+      const files = await listAll(
+        `mimeType='${FOLDER}' and trashed=false and appProperties has { key='ekCode' and value='${q(code)}' }`,
+        EVENT_FIELDS
+      );
+      const f = files.find((x) => x.appProperties && x.appProperties.ekEvent);
+      if (!f) return null;
+      folderCache.set(f.appProperties.ekEvent, f.id);
       return folderToEvent(f);
     },
 

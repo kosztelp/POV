@@ -31,7 +31,8 @@
     .frame { position: absolute; inset: 7mm; border: 0.5mm solid var(--accent); }
     .frame::after { content: ""; position: absolute; inset: 1.6mm; border: 0.25mm solid var(--accent); opacity: .55; }
     .content { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center;
-               text-align: center; padding: 9mm 8mm 7mm; }
+               text-align: center; padding: 7mm 8mm 5mm; }
+    .content > * { flex-shrink: 0; }
 
     .eyebrow { font-size: 9.5pt; letter-spacing: .35em; text-transform: uppercase; color: var(--accent);
                font-family: Georgia, serif; }
@@ -39,22 +40,26 @@
     h1 { font-size: 27pt; line-height: 1.1; margin: 0; font-weight: 400; font-style: italic; }
     .lead { font-size: 12.5pt; margin: 3.5mm 0 0; color: var(--soft); font-style: italic; }
 
-    .qr-wrap { position: relative; margin: 7mm 0 6mm; padding: 4mm; }
+    .qr-wrap { position: relative; margin: 5mm 0 4mm; padding: 4mm; }
     .qr-wrap .corner { position: absolute; width: 7mm; height: 7mm; border: 0.5mm solid var(--accent); }
     .c1 { top: 0; left: 0; border-right: 0 !important; border-bottom: 0 !important; }
     .c2 { top: 0; right: 0; border-left: 0 !important; border-bottom: 0 !important; }
     .c3 { bottom: 0; left: 0; border-right: 0 !important; border-top: 0 !important; }
     .c4 { bottom: 0; right: 0; border-left: 0 !important; border-top: 0 !important; }
-    .qr { width: 72mm; height: 72mm; background: #fff; }
+    .qr { width: 66mm; height: 66mm; background: #fff; }
     .qr svg { width: 100%; height: 100%; display: block; }
 
+    .code-line { font-family: Georgia, serif; font-size: 10pt; color: var(--soft); margin: -1mm 0 5mm; }
+    .code-line b { display: block; font-size: 17pt; letter-spacing: .3em; color: var(--ink); font-weight: 400;
+                   margin-top: 1mm; padding-left: .3em; }
     .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; width: 100%; margin-top: auto; }
     .step { font-size: 9.5pt; line-height: 1.35; color: var(--ink); font-family: Georgia, serif; }
     .step b { display: flex; align-items: center; justify-content: center; width: 8mm; height: 8mm; margin: 0 auto 2mm;
               border-radius: 50%; border: 0.4mm solid var(--accent); color: var(--accent); font-weight: 400;
               font-size: 11pt; font-style: italic; font-family: Georgia, serif; }
-    .foot { margin-top: 6mm; font-size: 10.5pt; font-style: italic; color: var(--soft); }
+    .foot { margin-top: 4mm; font-size: 10.5pt; font-style: italic; color: var(--soft); }
 
+    .hidden { display: none !important; }
     [contenteditable]:hover { outline: 1px dashed #b08d5780; outline-offset: 2px; }
     [contenteditable]:focus { outline: 1px solid var(--accent); outline-offset: 2px; }
 
@@ -97,6 +102,10 @@
         <span class="corner c3"></span><span class="corner c4"></span>
         <div class="qr" id="qr"></div>
       </div>
+      <div class="code-line hidden" id="codeLine">
+        <span id="codeHint"></span>
+        <b id="codeValue"></b>
+      </div>
 
       <div class="steps">
         <div class="step"><b>1</b><span contenteditable="true">Olvasd be a QR-kódot a telefonod kamerájával</span></div>
@@ -124,6 +133,11 @@
       document.title = `${ev.title} – kártya`;
       document.getElementById('title').textContent = ev.title;
       document.getElementById('shots').textContent = `Készíts ${ev.maxShots} fotót – válogasd meg, mit örökítesz meg!`;
+      if (ev.code) {
+        document.getElementById('codeHint').textContent = `vagy nyisd meg: ${new URL(ev.url).host} és írd be a kódot:`;
+        document.getElementById('codeValue').textContent = ev.code;
+        document.getElementById('codeLine').classList.remove('hidden');
+      }
       document.getElementById('qr').innerHTML = await (await fetch(`/api/admin/events/${id}/qr.svg`)).text();
     })();
   </script>

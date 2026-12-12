@@ -84,6 +84,24 @@ test('teljes folyamat: esemény, 10 kép limit, láthatóság, lezárás', async
   assert.match(ev.id, /^[A-Za-z0-9_-]{8}$/);
   assert.equal(ev.url, `${base}/e/${ev.id}`);
 
+  // Automatikus csatlakozási kód
+  assert.match(ev.code, /^[A-Z0-9]{6}$/);
+  let join = await fetch(`${base}/api/join/${ev.code.toLowerCase()}`);
+  assert.equal(join.status, 200);
+  assert.equal((await join.json()).id, ev.id);
+
+  // Saját kód, ékezettel és szóközzel beírva is működik
+  let p = await admin(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { code: 'Anna 26' } });
+  assert.equal((await p.json()).code, 'ANNA26');
+  assert.equal((await (await fetch(`${base}/api/join/anna-26`)).json()).id, ev.id);
+  assert.equal((await fetch(`${base}/api/join/NINCSILYEN`)).status, 404);
+
+  // Foglalt kód másik eseménynél
+  const other = await admin('/api/admin/events', { method: 'POST', body: { title: 'Másik', code: 'anna26' } });
+  assert.equal(other.status, 409);
+  const badCode = await admin(`/api/admin/events/${ev.id}`, { method: 'PATCH', body: { code: 'AB' } });
+  assert.equal(badCode.status, 400);
+
   // Vendég lekéri
   let info = await (await fetch(`${base}/api/events/${ev.id}?device=${DEVICE}`)).json();
   assert.equal(info.remaining, 10);

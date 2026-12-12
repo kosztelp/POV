@@ -67,7 +67,15 @@ function fakeDrive() {
       const f = files.get(decodeURIComponent(m[1]));
       if (!f) return json({ error: 'notFound' }, 404);
       if (method === 'PATCH') {
-        Object.assign(f, JSON.parse(opts.body));
+        const { appProperties, ...rest } = JSON.parse(opts.body);
+        Object.assign(f, rest);
+        if (appProperties) {
+          f.appProperties = { ...(f.appProperties || {}) };
+          for (const [k, v] of Object.entries(appProperties)) {
+            if (v === null) delete f.appProperties[k];
+            else f.appProperties[k] = v;
+          }
+        }
         return json(f);
       }
       if (u.searchParams.get('alt') === 'media') {
@@ -105,7 +113,12 @@ test('Google Drive adapter – hamis Drive-val', async () => {
     assert.equal((await s.getEvent('evt12345')).maxShots, 10);
     assert.equal(await s.getEvent('nincsilyen'), null);
 
+    assert.equal(await s.findEventByCode('ANNA26'), null);
+    await s.updateEvent('evt12345', { code: 'ANNA26' });
+    assert.equal((await s.findEventByCode('ANNA26')).id, 'evt12345');
+
     const updated = await s.updateEvent('evt12345', { visibility: 'guests', title: 'Új név' });
+    assert.equal(updated.code, 'ANNA26', 'a kód megmarad más mezők módosításakor');
     assert.equal(updated.visibility, 'guests');
     assert.equal(updated.title, 'Új név');
     assert.equal(updated.askName, true);

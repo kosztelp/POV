@@ -12,6 +12,21 @@ const auth = require('./auth');
 const PUBLIC = path.join(__dirname, '..', 'public');
 const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 
+// Csatlakozási kód: könnyen olvasható betűk/számok (0/O, 1/I/L kihagyva)
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function newJoinCode(len = 6) {
+  const bytes = crypto.randomBytes(len);
+  return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+}
+function normalizeCode(s) {
+  return String(s || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Z0-9]/g, '');
+}
+const CODE_RE = /^[A-Z0-9]{4,12}$/;
+
 function newEventId() {
   return crypto.randomBytes(6).toString('base64url'); // 8 karakter, nem kitalálható
 }
@@ -45,8 +60,8 @@ function stamp(d = new Date()) {
 }
 
 function publicEvent(ev) {
-  const { id, title, maxShots, visibility, active, askName } = ev;
-  return { id, title, maxShots, visibility, active, askName };
+  const { id, title, maxShots, visibility, active, askName, code } = ev;
+  return { id, title, maxShots, visibility, active, askName, code: code || '' };
 }
 
 function validateSettings(body, { partial }) {
@@ -66,6 +81,11 @@ function validateSettings(body, { partial }) {
     const v = body.visibility ?? 'organizer';
     if (!['organizer', 'guests'].includes(v)) errors.push('Érvénytelen láthatóság.');
     out.visibility = v;
+  }
+  if (body.code !== undefined) {
+    const code = normalizeCode(body.code);
+    if (code && !CODE_RE.test(code)) errors.push('A kód 4–12 betű vagy szám lehet (ékezet és szóköz nélkül).');
+    out.code = code;
   }
   if (body.active !== undefined || !partial) out.active = body.active === undefined ? true : !!body.active;
   if (body.askName !== undefined || !partial) out.askName = !!body.askName;
@@ -137,7 +157,31 @@ function createApp(storage) {
 
   app.get('/api/app', (req, res) => res.json({ appName: config.appName, contactEmail: config.contactEmail }));
 
+  // Egyszerű korlát a kódpróbálgatás ellen: IP-nként percenként 20 próbálkozás
+  const joinHits = new Map();
+  function joinLimited(ip) {
+    const now = Date.now();
+    const rec = joinHits.get(ip) || { n: 0, t: now };
+    if (now - rec.t > 60_000) {
+      rec.n = 0;
+      rec.t = now;
+    }
+    rec.n++;
+    joinHits.set(ip, rec);
+    if (joinHits.size > 5000) joinHits.clear();
+    return rec.n > 20;
+  }
+
   // ---------- Vendég API ----------
+  app.get('/api/join/:code', async (req, res) => {
+    if (joinLimited(req.ip)) return res.status(429).json({ error: 'too_many' });
+    const code = normalizeCode(req.params.code);
+    if (!CODE_RE.test(code)) return res.status(404).json({ error: 'not_found' });
+    const ev = await storage.findEventByCode(code);
+    if (!ev) return res.status(404).json({ error: 'not_found' });
+    res.json({ id: ev.id });
+  });
+
   app.get('/api/events/:id', async (req, res) => {
     const ev = await loadEvent(req, res);
     if (!ev) return;
@@ -251,6 +295,12 @@ function createApp(storage) {
   app.post('/api/admin/events', auth.requireAdmin, express.json(), async (req, res) => {
     const { out, errors } = validateSettings(req.body || {}, { partial: false });
     if (errors.length) return res.status(400).json({ error: errors.join(' ') });
+    if (!out.code) {
+      do out.code = newJoinCode();
+      while (await storage.findEventByCode(out.code));
+    } else if (await storage.findEventByCode(out.code)) {
+      return res.status(409).json({ error: 'Ez a kód már egy másik eseményé, válassz másikat.' });
+    }
     const ev = await storage.createEvent({ id: newEventId(), ...out, createdAt: new Date().toISOString() });
     res.status(201).json({ ...ev, url: eventUrl(req, ev.id) });
   });
@@ -260,6 +310,12 @@ function createApp(storage) {
     if (!ev) return;
     const { out, errors } = validateSettings(req.body || {}, { partial: true });
     if (errors.length) return res.status(400).json({ error: errors.join(' ') });
+    if (out.code) {
+      const other = await storage.findEventByCode(out.code);
+      if (other && other.id !== ev.id) {
+        return res.status(409).json({ error: 'Ez a kód már egy másik eseményé, válassz másikat.' });
+      }
+    }
     const next = await storage.updateEvent(ev.id, out);
     res.json({ ...next, url: eventUrl(req, ev.id) });
   });
