@@ -23,8 +23,20 @@ input, select {
   background: #0c0c0b; color: var(--fg); width: 100%;
 }
 label { display: block; margin: .8em 0 .3em; color: var(--muted); font-size: .9em; }
-label.check { display: flex; gap: .5em; align-items: center; color: var(--fg); }
-label.check input { width: auto; }
+/* Pipa helyett csúszka (kapcsoló) – a kártya tetején lévő Fotózás-kapcsolóval egy stílusban */
+label.check { display: flex; gap: .75em; align-items: center; color: var(--fg); cursor: pointer; margin: .7em 0; line-height: 1.3; }
+label.check input[type=checkbox] {
+  -webkit-appearance: none; appearance: none; flex-shrink: 0; position: relative; margin: 0; padding: 0;
+  width: 46px; height: 26px; border-radius: 999px; background: #555; border: none; cursor: pointer;
+  transition: background .2s;
+}
+label.check input[type=checkbox]::after {
+  content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px #0006; transition: transform .2s;
+}
+label.check input[type=checkbox]:checked { background: #4cc35a; }
+label.check input[type=checkbox]:checked::after { transform: translateX(20px); }
+label.check input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hidden { display: none !important; }
 
 /* ---------- Kamera ---------- */
